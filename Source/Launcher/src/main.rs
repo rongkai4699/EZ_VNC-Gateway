@@ -4,6 +4,7 @@ compile_error!("Build from the Launcher directory or use scripts/build_release.p
 mod app;
 mod config_file;
 mod host;
+mod installed;
 mod language;
 mod logging;
 mod manager;
@@ -51,6 +52,9 @@ fn main() {
         .iter()
         .any(|s| matches!(s.as_str(), "--service" | "--manage" | "--status"));
     let outcome = (|| -> Result<(), String> {
+        if interactive && installed::elevate_if_needed(&args)? {
+            return Ok(());
+        }
         let initializer = interactive.then_some(default_config as config_file::InitialConfig);
         let mut spec = AppSpec::load(&args, initializer)?;
         crate::language::initialize(&spec.dir);

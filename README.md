@@ -9,7 +9,9 @@
 
 Windows x64 的 VNC 隧道閘道，接收 Agent 的 HTTP／WebSocket 連線，提供 Viewer 的 TCP 入口。可搭配 Agent 管理的 UltraVNC Repeater，轉送到 EZ_VNC-Server 或相容的第三方 VNC Server。
 
-**[下載 Windows x64](https://github.com/rongkai4699/EZ_VNC-Gateway/releases/latest/download/EZ_VNC-Gateway-win-x64.zip)** · [Releases 與 SHA-256](https://github.com/rongkai4699/EZ_VNC-Gateway/releases) · [建置狀態](https://github.com/rongkai4699/EZ_VNC-Gateway/actions/workflows/release.yml)
+**[下載 Windows 安裝檔](https://github.com/rongkai4699/EZ_VNC-Gateway/releases/latest/download/EZ_VNC-Gateway-Setup-win-x64.exe)** · [便攜 ZIP](https://github.com/rongkai4699/EZ_VNC-Gateway/releases/latest/download/EZ_VNC-Gateway-win-x64.zip) · [Releases 與 SHA-256](https://github.com/rongkai4699/EZ_VNC-Gateway/releases) · [建置狀態](https://github.com/rongkai4699/EZ_VNC-Gateway/actions/workflows/release.yml)
+
+安裝檔需系統管理員權限，並會建立開始功能表捷徑。服務在程式內按「啟動」時才註冊。更新前請先停止服務；若曾註冊服務，解除安裝前請在程式內按「刪除服務」。原安裝資料夾的設定會保留。
 
 ![Gateway 控制台顯示服務狀態與啟動、刪除服務、日誌按鈕](docs/screenshots/main-window.jpg)
 

@@ -5,11 +5,11 @@
 </details>
 </div>
 
-# VNC123-Gateway
+# EZ_VNC-Gateway
 
-Windows x64 的 VNC 隧道閘道，接收 Agent 的 HTTP／WebSocket 連線，提供 Viewer 的 TCP 入口。可搭配 Agent 管理的 UltraVNC Repeater，轉送到 VNC123-Server 或相容的第三方 VNC Server。
+Windows x64 的 VNC 隧道閘道，接收 Agent 的 HTTP／WebSocket 連線，提供 Viewer 的 TCP 入口。可搭配 Agent 管理的 UltraVNC Repeater，轉送到 EZ_VNC-Server 或相容的第三方 VNC Server。
 
-**[下載 Windows x64](https://github.com/s46991555/VNC123-Gateway/releases/latest/download/VNC123-Gateway-win-x64.zip)** · [Releases 與 SHA-256](https://github.com/s46991555/VNC123-Gateway/releases) · [建置狀態](https://github.com/s46991555/VNC123-Gateway/actions/workflows/release.yml)
+**[下載 Windows x64](https://github.com/s46991555/EZ_VNC-Gateway/releases/latest/download/EZ_VNC-Gateway-win-x64.zip)** · [Releases 與 SHA-256](https://github.com/s46991555/EZ_VNC-Gateway/releases) · [建置狀態](https://github.com/s46991555/EZ_VNC-Gateway/actions/workflows/release.yml)
 
 ![Gateway 控制台顯示服務狀態與啟動、刪除服務、日誌按鈕](docs/screenshots/main-window.jpg)
 
@@ -24,32 +24,32 @@ Windows x64 的 VNC 隧道閘道，接收 Agent 的 HTTP／WebSocket 連線，�
 ~~~mermaid
 flowchart LR
     subgraph IT ["IT 網段"]
-        Viewer["VNC123-Viewer"] -->|"TCP 5901"| Gateway["VNC123-Gateway"]
+        Viewer["EZ_VNC-Viewer"] -->|"TCP 5901"| Gateway["EZ_VNC-Gateway"]
     end
     subgraph OT ["OT 網段"]
-        Agent["VNC123-Agent"]
+        Agent["EZ_VNC-Agent"]
         Agent -->|"UltraVNC Mode I Repeater"| Server["VNC Server"]
     end
     Gateway <-->|"HTTP／WebSocket TCP 8080"| Firewall["防火牆"]
     Firewall <--> Agent
 ~~~
 
-Viewer 連到 Gateway 的 TCP `5901`。Agent 從內網經防火牆主動連到 Gateway 的 TCP `8080`，隧道建立後會雙向傳輸資料。這兩個埠號皆為預設值。Agent 透過本機 UltraVNC Mode I Repeater 連到 Server，桌面預設走 TCP `5900`，VNC123 系統音訊預設走 TCP `5910`。
+Viewer 連到 Gateway 的 TCP `5901`。Agent 從內網經防火牆主動連到 Gateway 的 TCP `8080`，隧道建立後會雙向傳輸資料。這兩個埠號皆為預設值。Agent 透過本機 UltraVNC Mode I Repeater 連到 Server，桌面預設走 TCP `5900`，EZ_VNC 系統音訊預設走 TCP `5910`。
 
 - HTTP 模式支援 WebSocket 串流，並相容 HTTP 輪詢。
 - 控制台可管理 Windows 服務和查看日誌。
 
 ## 相容性與音訊
 
-Gateway 轉送 VNC 流量，由 Viewer 與目標 Server 協商 RFB、驗證和延伸功能。套件另外附有 UltraVNC 1.8.3.1 Viewer，可用於本機連線測試。 [VNC Server 相容性](https://github.com/s46991555/VNC123-Viewer#vnc-server-相容性)
+Gateway 轉送 VNC 流量，由 Viewer 與目標 Server 協商 RFB、驗證和延伸功能。套件另外附有 UltraVNC 1.8.3.1 Viewer，可用於本機連線測試。 [VNC Server 相容性](https://github.com/s46991555/EZ_VNC-Viewer#vnc-server-相容性)
 
-VNC123-Viewer 與 VNC123-Server 配對並啟用音訊時，Viewer 會從同一個 Gateway TCP 入口（預設 `5901`）另開一條音訊連線。Agent 端的 UltraVNC Mode I Repeater 會分別轉送到目標的 VNC 埠和音訊埠。
+EZ_VNC-Viewer 與 EZ_VNC-Server 配對並啟用音訊時，Viewer 會從同一個 Gateway TCP 入口（預設 `5901`）另開一條音訊連線。Agent 端的 UltraVNC Mode I Repeater 會分別轉送到目標的 VNC 埠和音訊埠。
 
 ## 快速部署
 
-1. 解壓縮 ZIP 並執行 `VNC123-Gateway.exe`，首次開啟會自動建立含隨機 `Token` 的 `config.json`。
+1. 解壓縮 ZIP 並執行 `EZ_VNC-Gateway.exe`，首次開啟會自動建立含隨機 `Token` 的 `config.json`。
 2. 將 Gateway 的 `Token` 填入 Agent 的 `config.json`，讓兩端使用相同的值。
-3. 執行 `VNC123-Gateway.exe`，在「隧道連接埠」輸入埠號（預設 `8080`），再按「啟動」並依 Windows UAC 提示授權。啟動器會儲存埠號，服務運行中要更改時請先停止服務。
+3. 執行 `EZ_VNC-Gateway.exe`，在「隧道連接埠」輸入埠號（預設 `8080`），再按「啟動」並依 Windows UAC 提示授權。啟動器會儲存埠號，服務運行中要更改時請先停止服務。
 4. 在 Agent 表單填入 Gateway 的主機和相同的「Gateway 連接埠」，再啟動 Agent。Viewer 的入口範例預設綁在 `127.0.0.1`，跨主機連線請依部署需求設定 `ViewerListenAddress`。
 
 | 設定 | 範例 | 用途 |
@@ -74,10 +74,10 @@ python scripts/build_release.py
 
 ## 相關專案
 
-[VNC123-Agent](https://github.com/s46991555/VNC123-Agent) · [VNC123-Viewer](https://github.com/s46991555/VNC123-Viewer) · [VNC123-Server](https://github.com/s46991555/VNC123-Server)
+[EZ_VNC-Agent](https://github.com/s46991555/EZ_VNC-Agent) · [EZ_VNC-Viewer](https://github.com/s46991555/EZ_VNC-Viewer) · [EZ_VNC-Server](https://github.com/s46991555/EZ_VNC-Server)
 
 ## 授權與作者
 
-VNC123 自有程式碼採用 **GNU General Public License v3.0（GPL-3.0-only）**，允許商業使用、修改與再散布。散布時須依 GPL v3 保留版權及授權聲明，並依條款提供對應原始碼。原始專案作者署名為 **s46991555**。第三方元件依各自的授權條款提供。 [授權全文](LICENSE) · [作者與第三方聲明](NOTICE)
+EZ_VNC 自有程式碼採用 **GNU General Public License v3.0（GPL-3.0-only）**，允許商業使用、修改與再散布。散布時須依 GPL v3 保留版權及授權聲明，並依條款提供對應原始碼。原始專案作者署名為 **s46991555**。第三方元件依各自的授權條款提供。 [授權全文](LICENSE) · [作者與第三方聲明](NOTICE)
 
 Windows 下載套件包含 `LICENSE`、`NOTICE` 與 `SOURCE-CODE.txt`。GitHub Release 提供對應版本的原始碼下載與隨附原生元件的來源檔案。 UltraVNC 及其衍生核心保留上游 GPL v3 條款。其他相依套件的授權列在下載套件的 `Licenses/` 中。

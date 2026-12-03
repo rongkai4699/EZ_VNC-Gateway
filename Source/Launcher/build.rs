@@ -33,8 +33,8 @@ fn main() {
     println!("cargo:rerun-if-changed=app.manifest");
     println!("cargo:rerun-if-changed={}", icon.display());
     let name = match product.as_str() {
-        "agent" => "VNC123-Agent",
-        "gateway" => "VNC123-Gateway",
+        "agent" => "EZ_VNC-Agent",
+        "gateway" => "EZ_VNC-Gateway",
         _ => unreachable!(),
     };
     let workspace_template = dir.join(format!("../../../{name}/config.example.json"));

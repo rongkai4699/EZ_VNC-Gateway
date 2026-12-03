@@ -83,8 +83,8 @@ impl AppSpec {
             .ok_or("config.json 缺少 Role")?
             .to_string();
         let (name, title) = match role.as_str() {
-            "A" => ("VncGatewayService", "VNC123-Gateway"),
-            "B" => ("VncAgentService", "VNC123-Agent"),
+            "A" => ("VncGatewayService", "EZ_VNC-Gateway"),
+            "B" => ("VncAgentService", "EZ_VNC-Agent"),
             _ => return Err("Role 必須是 A 或 B".into()),
         };
         let custom = args

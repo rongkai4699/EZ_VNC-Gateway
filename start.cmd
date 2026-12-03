@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0VNC123-Gateway.exe"
+start "" "%~dp0EZ_VNC-Gateway.exe"

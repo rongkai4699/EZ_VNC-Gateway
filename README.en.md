@@ -31,8 +31,8 @@ The Gateway supports WebSocket streaming with HTTP polling fallback. The launche
 
 1. Extract the ZIP and copy `config.example.json` to `config.json` in the application folder.
 2. Set a random `Token` and configure the Agent with the same value.
-3. Open `Start.exe`, choose **Start**, and approve the Windows UAC prompt.
-4. Point the Agent's `AHost` at the Gateway. The example Viewer listener uses `127.0.0.1`. To reach it from another host, configure `ViewerListenAddress` for that deployment.
+3. Open `Start.exe`, enter the **Tunnel port** (default `8080`), choose **Start**, and approve the Windows UAC prompt. The launcher saves the port. Stop the service before changing it.
+4. Point the Agent's `AHost` at the Gateway and set `TunnelPort` in the Agent's `config.json` to the same port. The example Viewer listener uses `127.0.0.1`. To reach it from another host, configure `ViewerListenAddress` for that deployment.
 
 | Setting | Example | Purpose |
 | --- | --- | --- |

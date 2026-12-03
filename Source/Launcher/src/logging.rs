@@ -127,12 +127,12 @@ fn trim_oversized(path: &Path, max: u64) -> io::Result<()> {
     }
     Ok(())
 }
-struct Lock {
+pub(crate) struct Lock {
     file: File,
     overlap: OVERLAPPED,
 }
 impl Lock {
-    fn acquire(path: &Path) -> io::Result<Self> {
+    pub(crate) fn acquire(path: &Path) -> io::Result<Self> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }

@@ -1,11 +1,6 @@
 use crate::app::*;
 use crate::language::t;
-use std::{
-    fs::{self, OpenOptions},
-    io::Write,
-    net::Ipv4Addr,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::net::Ipv4Addr;
 
 pub fn normalize_host(value: &str) -> Result<String, String> {
     let value = value.trim();
@@ -55,54 +50,16 @@ impl AppSpec {
             )
             .into());
         }
-        let host = normalize_host(value)?;
-        let path = self.dir.join("config.json");
-        let mut config = read_json(&path)?;
-        if config["Role"].as_str() != Some("B") {
-            return Err(t(
-                "設定檔角色已變更，請重新開啟啟動器",
-                "The configured role changed. Reopen the launcher.",
-            )
-            .into());
-        }
-        if config["AHost"].as_str() == Some(&host) {
-            self.config = config;
-            return Ok(());
-        }
-        config["AHost"] = serde_json::Value::String(host);
-        let data = serde_json::to_vec_pretty(&config).map_err(|e| e.to_string())?;
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let temporary = self
-            .dir
-            .join(format!(".config-host-{}-{nonce}.tmp", std::process::id()));
-        let result = (|| -> Result<(), String> {
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temporary)
-                .map_err(|e| format!("Host 設定無法寫入：{e}"))?;
-            file.write_all(&data)
-                .and_then(|_| file.sync_all())
-                .map_err(|e| format!("Host 設定儲存失敗：{e}"))?;
-            drop(file);
-            fs::rename(&temporary, &path).map_err(|e| format!("Host 設定替換失敗：{e}"))?;
-            Ok(())
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-        result?;
-        self.config = config;
-        self.log("Gateway Host 設定已更新");
-        Ok(())
+        self.save_config_value("B", "AHost", normalize_host(value)?.into())
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
     #[test]
     fn accepts_ipv4_and_dns_without_command_or_url_syntax() {
         assert_eq!(normalize_host(" 10.54.171.186 ").unwrap(), "10.54.171.186");

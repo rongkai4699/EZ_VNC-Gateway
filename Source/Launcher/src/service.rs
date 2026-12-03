@@ -122,7 +122,7 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut *mut u16) {
 fn run(spec: &AppSpec, stop: HANDLE) -> Result<(), String> {
     spec.validate_files()?;
     if spec.role == "A" {
-        require_free("0.0.0.0", spec.port("TunnelPort", 8080)?)?;
+        require_free("0.0.0.0", spec.tunnel_port()?)?;
         require_free(
             spec.config["ViewerListenAddress"]
                 .as_str()
@@ -159,10 +159,7 @@ fn run(spec: &AppSpec, stop: HANDLE) -> Result<(), String> {
         if spec.role == "A" {
             wait_ready(
                 children.last().unwrap(),
-                &[
-                    spec.port("TunnelPort", 8080)?,
-                    spec.port("LocalPort", 5901)?,
-                ],
+                &[spec.tunnel_port()?, spec.port("LocalPort", 5901)?],
                 stop,
                 25,
             )?;

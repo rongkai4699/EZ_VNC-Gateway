@@ -40,7 +40,7 @@ impl Drop for ComScope {
 const TOGGLE: usize = 1001;
 const DELETE: usize = 1003;
 const LOGS: usize = 1004;
-const HOST: usize = 1005;
+const SETTING: usize = 1005;
 const DONE: u32 = WM_APP + 1;
 
 struct Presentation {
@@ -90,8 +90,8 @@ struct Ui {
     heading_font: HFONT,
     status_font: HFONT,
     status: HWND,
-    host: HWND,
-    host_label: HWND,
+    setting: HWND,
+    setting_label: HWND,
     language_selector: HWND,
     buttons: [HWND; 3],
     busy: bool,
@@ -139,6 +139,30 @@ unsafe fn control(
 unsafe fn text(hwnd: HWND, value: &str) {
     SetWindowTextW(hwnd, wide(value).as_ptr());
 }
+fn setting_name(spec: &AppSpec) -> &'static str {
+    if spec.role == "A" {
+        t("\u{96a7}\u{9053}\u{9023}\u{63a5}\u{57e0}", "Tunnel port")
+    } else {
+        t("\u{4e3b}\u{6a5f}", "Host")
+    }
+}
+
+fn setting_value(spec: &AppSpec) -> String {
+    if spec.role == "A" {
+        spec.tunnel_port_text()
+    } else {
+        spec.config["AHost"].as_str().unwrap_or("").to_owned()
+    }
+}
+
+fn start_setting(spec: &AppSpec, value: &str) -> Result<(&'static str, String), String> {
+    if spec.role == "A" {
+        Ok(("--tunnel-port", parse_tunnel_port(value)?.to_string()))
+    } else {
+        Ok(("--host", crate::host::normalize_host(value)?))
+    }
+}
+
 unsafe fn refresh(ui: &mut Ui) {
     match manager::inspect(&ui.spec) {
         Ok(snapshot) => {
@@ -162,9 +186,9 @@ unsafe fn refresh(ui: &mut Ui) {
                     0
                 },
             );
-            if !ui.host.is_null() {
+            if !ui.setting.is_null() {
                 EnableWindow(
-                    ui.host,
+                    ui.setting,
                     if !ui.busy && !view.pending && !view.running {
                         1
                     } else {
@@ -180,8 +204,8 @@ unsafe fn refresh(ui: &mut Ui) {
             text(ui.buttons[0], t("啟動", "Start"));
             EnableWindow(ui.buttons[0], 0);
             EnableWindow(ui.buttons[1], 0);
-            if !ui.host.is_null() {
-                EnableWindow(ui.host, 0);
+            if !ui.setting.is_null() {
+                EnableWindow(ui.setting, 0);
             }
             ui.spec.log(&format!("讀取 UI 狀態失敗：{error}"));
             InvalidateRect(ui.status, null(), 1);
@@ -190,7 +214,7 @@ unsafe fn refresh(ui: &mut Ui) {
 }
 
 static OPERATION: AtomicU32 = AtomicU32::new(1);
-fn execute(spec: &AppSpec, action: &str, host: Option<&str>) -> ActionResult {
+fn execute(spec: &AppSpec, action: &str, setting: Option<(&str, String)>) -> ActionResult {
     let micros = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -200,24 +224,16 @@ fn execute(spec: &AppSpec, action: &str, host: Option<&str>) -> ActionResult {
         std::process::id(),
         OPERATION.fetch_add(1, Ordering::SeqCst)
     );
-    let custom = if spec.custom_name {
-        format!(" --service-name {}", spec.name)
-    } else {
-        String::new()
-    };
-    let mut args = format!("--manage {action} --operation {id}{custom}");
-    if let Some(host) = host {
-        args.push_str(&format!(" --host {host}"));
+    let mut args = vec!["--manage", action, "--operation", &id];
+    if spec.custom_name {
+        args.extend(["--service-name", &spec.name]);
+    }
+    if let Some((flag, value)) = &setting {
+        args.extend([*flag, value]);
     }
     let launch: Result<(), String> = if crate::privilege::is_elevated() {
         let mut command = std::process::Command::new(&spec.exe);
-        command.args(["--manage", action, "--operation", &id]);
-        if let Some(host) = host {
-            command.args(["--host", host]);
-        }
-        if spec.custom_name {
-            command.args(["--service-name", &spec.name]);
-        }
+        command.args(&args);
         command
             .creation_flags(CREATE_NO_WINDOW)
             .status()
@@ -228,7 +244,8 @@ fn execute(spec: &AppSpec, action: &str, host: Option<&str>) -> ActionResult {
             let _com = ComScope(CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0);
             let verb = wide("runas");
             let file = wide(&spec.exe);
-            let params = wide(&args);
+            // The action, service name, operation ID, and setting value are validated tokens.
+            let params = wide(args.join(" "));
             let cwd = wide(&spec.dir);
             let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
             info.cbSize = std::mem::size_of_val(&info) as u32;
@@ -379,41 +396,43 @@ unsafe extern "system" fn window_proc(
             );
             theme::combo(ui.language_selector);
             language::initialize_selector(ui.language_selector);
-            let offset = if ui.spec.role == "B" { 36 } else { 0 };
-            if ui.spec.role == "B" {
-                ui.host_label = control(
-                    hwnd,
-                    "STATIC",
-                    t("主機", "Host"),
-                    0,
-                    20,
-                    64,
-                    48,
-                    26,
-                    0,
-                    ui.font,
-                );
-                let host = ui.spec.config["AHost"].as_str().unwrap_or("").to_owned();
-                ui.host = control(
-                    hwnd,
-                    "EDIT",
-                    &host,
-                    WS_TABSTOP | ES_AUTOHSCROLL as u32,
-                    73,
-                    61,
-                    266,
-                    28,
-                    HOST,
-                    ui.font,
-                );
-                SendMessageW(ui.host, EM_SETLIMITTEXT, 253, 0);
-                SendMessageW(
-                    ui.host,
-                    EM_SETMARGINS,
-                    (EC_LEFTMARGIN | EC_RIGHTMARGIN) as usize,
-                    (6 << 16) | 6,
-                );
-            }
+            let offset = 36;
+            let (label_width, edit_left) = if ui.spec.role == "A" {
+                (124, 154)
+            } else {
+                (48, 73)
+            };
+            ui.setting_label = control(
+                hwnd,
+                "STATIC",
+                setting_name(&ui.spec),
+                0,
+                20,
+                64,
+                label_width,
+                26,
+                0,
+                ui.font,
+            );
+            ui.setting = control(
+                hwnd,
+                "EDIT",
+                &setting_value(&ui.spec),
+                WS_TABSTOP | ES_AUTOHSCROLL as u32,
+                edit_left,
+                61,
+                339 - edit_left,
+                28,
+                SETTING,
+                ui.font,
+            );
+            SendMessageW(ui.setting, EM_SETLIMITTEXT, 253, 0);
+            SendMessageW(
+                ui.setting,
+                EM_SETMARGINS,
+                (EC_LEFTMARGIN | EC_RIGHTMARGIN) as usize,
+                (6 << 16) | 6,
+            );
             ui.status = control(
                 hwnd,
                 "STATIC",
@@ -469,12 +488,12 @@ unsafe extern "system" fn window_proc(
             0
         }
         WM_ERASEBKGND => {
-            ui.theme.erase(hwnd, wparam as HDC, ui.host);
+            ui.theme.erase(hwnd, wparam as HDC, ui.setting);
             1
         }
         WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
             let control = lparam as HWND;
-            let input = msg == WM_CTLCOLORLISTBOX || control == ui.host;
+            let input = msg == WM_CTLCOLORLISTBOX || control == ui.setting;
             if control == ui.status {
                 let color = if ui.running { theme::GREEN } else { theme::RED };
                 ui.theme.color(wparam as HDC, false, color)
@@ -504,9 +523,7 @@ unsafe extern "system" fn window_proc(
             if id == language::SELECTOR_ID && (wparam >> 16) as u32 == CBN_SELCHANGE {
                 match language::change_selection(&ui.spec.dir, ui.language_selector) {
                     Ok(true) => {
-                        if !ui.host_label.is_null() {
-                            text(ui.host_label, t("主機", "Host"));
-                        }
+                        text(ui.setting_label, setting_name(&ui.spec));
                         text(ui.buttons[1], t("刪除服務", "Delete service"));
                         text(ui.buttons[2], t("Log", "Logs"));
                         refresh(ui);
@@ -555,20 +572,13 @@ unsafe extern "system" fn window_proc(
                 DELETE => "delete",
                 _ => return DefWindowProcW(hwnd, msg, wparam, lparam),
             };
-            let host = if action == "start" && !ui.host.is_null() {
-                let length = GetWindowTextLengthW(ui.host);
-                if length < 0 || length > 253 {
-                    error_box(t("主機名稱過長", "Host is too long"));
-                    return 0;
-                }
-                let mut value = vec![0u16; length as usize + 1];
-                let read = GetWindowTextW(ui.host, value.as_mut_ptr(), value.len() as i32);
-                match crate::host::normalize_host(&String::from_utf16_lossy(
-                    &value[..read as usize],
-                )) {
-                    Ok(host) => {
-                        text(ui.host, &host);
-                        Some(host)
+            let setting = if action == "start" {
+                let mut value = [0u16; 254];
+                let read = GetWindowTextW(ui.setting, value.as_mut_ptr(), value.len() as i32);
+                match start_setting(&ui.spec, &String::from_utf16_lossy(&value[..read as usize])) {
+                    Ok(setting) => {
+                        text(ui.setting, &setting.1);
+                        Some(setting)
                     }
                     Err(error) => {
                         error_box(&error);
@@ -579,8 +589,8 @@ unsafe extern "system" fn window_proc(
                 None
             };
             ui.busy = true;
-            if !ui.host.is_null() {
-                EnableWindow(ui.host, 0);
+            if !ui.setting.is_null() {
+                EnableWindow(ui.setting, 0);
             }
             EnableWindow(ui.buttons[0], 0);
             EnableWindow(ui.buttons[1], 0);
@@ -597,7 +607,7 @@ unsafe extern "system" fn window_proc(
             let language = language::current();
             std::thread::spawn(move || {
                 language::set_current(language);
-                let result = Box::new(execute(&spec, action, host.as_deref()));
+                let result = Box::new(execute(&spec, action, setting));
                 let p = Box::into_raw(result);
                 unsafe {
                     if PostMessageW(window as HWND, DONE, 0, p as isize) == 0 {
@@ -610,10 +620,10 @@ unsafe extern "system" fn window_proc(
         DONE => {
             let result = Box::from_raw(lparam as *mut ActionResult);
             ui.busy = false;
-            if result.ok && !ui.host.is_null() {
+            if result.ok && !ui.setting.is_null() {
                 if let Ok(config) = read_json(&ui.spec.dir.join("config.json")) {
                     ui.spec.config = config;
-                    text(ui.host, ui.spec.config["AHost"].as_str().unwrap_or(""));
+                    text(ui.setting, &setting_value(&ui.spec));
                 }
             }
             ui.spec.log(&format!("UI 操作結果：{}", result.message));
@@ -667,7 +677,7 @@ pub fn run(spec: AppSpec) -> Result<(), String> {
             )));
         }
         let title = wide(&spec.title);
-        let client_height = if spec.role == "B" { 262 } else { 226 };
+        let client_height = 262;
         let state = Box::new(Ui {
             spec,
             theme: theme::Theme::new(),
@@ -675,8 +685,8 @@ pub fn run(spec: AppSpec) -> Result<(), String> {
             heading_font: null_mut(),
             status_font: null_mut(),
             status: null_mut(),
-            host: null_mut(),
-            host_label: null_mut(),
+            setting: null_mut(),
+            setting_label: null_mut(),
             language_selector: null_mut(),
             buttons: [null_mut(); 3],
             busy: false,

@@ -25,25 +25,7 @@ fn main() {
             let result = if !privilege::is_elevated() {
                 Err("Administrator privileges are required to manage the service".into())
             } else {
-                (|| -> Result<String, String> {
-                    if let Some(index) = args.iter().position(|s| s == "--host") {
-                        if action != "start" {
-                            return Err("Host can only be saved while starting the Agent".into());
-                        }
-                        let host = args.get(index + 1).ok_or("Missing Host value")?;
-                        let normalized = host::normalize_host(host)?;
-                        let current = manager::inspect(&spec)?;
-                        if current.installed
-                            && current.state
-                                != windows_sys::Win32::System::Services::SERVICE_STOPPED
-                            && spec.config["AHost"].as_str() != Some(&normalized)
-                        {
-                            return Err("Stop the Agent service before changing Host".into());
-                        }
-                        spec.save_agent_host(&normalized)?;
-                    }
-                    manager::perform(&spec, action)
-                })()
+                manage(&mut spec, action, &args)
             };
             if let Some(j) = args.iter().position(|s| s == "--operation") {
                 let id = args.get(j + 1).ok_or("Missing operation id")?;
@@ -79,4 +61,56 @@ fn main() {
         }
         std::process::exit(1);
     }
+}
+
+fn manage(spec: &mut AppSpec, action: &str, args: &[String]) -> Result<String, String> {
+    use crate::language::t;
+    use windows_sys::Win32::System::Services::SERVICE_STOPPED;
+
+    let _gateway_lock = if spec.role == "A" {
+        let path = spec.dir.join("Logs/Operations/gateway.lock");
+        Some(logging::Lock::acquire(&path).map_err(|error| {
+            format!(
+                "{} {error}",
+                t(
+                    "\u{7121}\u{6cd5}\u{53d6}\u{5f97} Gateway \u{670d}\u{52d9}\u{7ba1}\u{7406}\u{9396}\u{5b9a}\u{3002}",
+                    "Could not lock Gateway service management.",
+                )
+            )
+        })?)
+    } else {
+        None
+    };
+
+    if let Some(index) = args.iter().position(|value| value == "--host") {
+        if action != "start" {
+            return Err("Host can only be saved while starting the Agent".into());
+        }
+        let host = args.get(index + 1).ok_or("Missing Host value")?;
+        let normalized = host::normalize_host(host)?;
+        let current = manager::inspect(spec)?;
+        if current.installed
+            && current.state != SERVICE_STOPPED
+            && spec.config["AHost"].as_str() != Some(&normalized)
+        {
+            return Err("Stop the Agent service before changing Host".into());
+        }
+        spec.save_agent_host(&normalized)?;
+    }
+    if let Some(index) = args.iter().position(|value| value == "--tunnel-port") {
+        if spec.role != "A" || action != "start" {
+            return Err("The tunnel port can only be set when starting the Gateway".into());
+        }
+        let port = args.get(index + 1).ok_or("Missing tunnel port")?;
+        let current = manager::inspect(spec)?;
+        if current.installed && current.state != SERVICE_STOPPED {
+            return Err(t(
+                "\u{8acb}\u{5148}\u{505c}\u{6b62} Gateway \u{670d}\u{52d9}\u{518d}\u{8b8a}\u{66f4}\u{9023}\u{63a5}\u{57e0}\u{3002}",
+                "Stop the Gateway service before changing its tunnel port.",
+            )
+            .into());
+        }
+        spec.save_gateway_port(port)?;
+    }
+    manager::perform(spec, action)
 }

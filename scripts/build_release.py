@@ -146,15 +146,16 @@ def package(destination, official_path, tunnel, cargo, env):
 
     with (ZipFile(official_path) if official_path else nullcontext()) as official:
         product = PRODUCT
-        with ZipFile(destination / f"{product}-win-x64.zip", "w", ZIP_DEFLATED) as archive:
-            prefix = product + "/"
+        package_name = f"VNC123-{product.removeprefix('Vnc')}"
+        with ZipFile(destination / f"{package_name}-win-x64.zip", "w", ZIP_DEFLATED) as archive:
+            prefix = package_name + "/"
             base = ROOT
             desktop = product in ("VncServer", "VncViewer")
             readme = "README.txt" if desktop else "USAGE.md"
             for path in (base / readme, base / "config.example.json"):
                 archive.write(path, prefix + ("README.md" if path.name == "USAGE.md" else path.name))
             archive.write(ROOT / "README.md", prefix + "DEPLOYMENT.md")
-            archive.write(launcher, prefix + "Start.exe")
+            archive.write(launcher, prefix + f"{package_name}.exe")
             archive.write(tunnel, prefix + "VncTunnel.exe")
             archive.write(base / "start.cmd", prefix + "start.cmd")
             for name, path in runtime_notices:

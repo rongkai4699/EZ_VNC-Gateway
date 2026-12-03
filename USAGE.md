@@ -6,7 +6,7 @@
 
 隧道連接埠預設為 8080，可在服務停止時編輯。按下「啟動」會將埠號儲存到 `config.json` 的 `TunnelPort`，並用該埠號接收 Agent 連線。Agent 的 `TunnelPort` 需設為相同埠號。
 
-直接執行 Start.exe，會顯示 Windows 原生控制台。
+直接執行 VNC123-Gateway.exe，會顯示 Windows 原生控制台。
 
 - 啟動：自動註冊 VncGatewayService；修正服務啟動路徑與「自動啟動」設定，再啟動服務。
 - 停止：停止服務，並關閉服務啟動的 VncTunnel 及其子程序。
@@ -15,9 +15,9 @@
 
 服務預設為開機自動啟動，使用 LocalSystem 帳號。關閉 UI 後，服務會持續執行。
 服務管理操作需要系統管理員權限，會依 Windows 設定要求 UAC 授權。
-搬移資料夾前先停止服務；從新位置執行 Start.exe 並按啟動，即可修正註冊路徑。
+搬移資料夾前先停止服務；從新位置執行 VNC123-Gateway.exe 並按啟動，即可修正註冊路徑。
 
-Start.exe 由 Rust 編譯，使用靜態 CRT，本身免安裝、不依賴額外 runtime。
+VNC123-Gateway.exe 由 Rust 編譯，使用靜態 CRT，本身免安裝、不依賴額外 runtime。
 請保留同資料夾的 config.json 與 VncTunnel.exe；Viewer 資料夾與連線腳本供本機測試使用。
 start.cmd 也已改為開啟此 UI。
 
@@ -31,4 +31,4 @@ Rust 啟動器原始碼位於 `Source/Launcher`。Gateway 與 Agent 共用 `Sour
 
 ## Log
 
-每個 Log 上限 5 MiB，每類保留 5 份（目前檔加 .1 至 .4 備份），會在服務執行中自動輪替，刪除最舊檔案。適用 service.log、VncTunnel.log，Agent 另含 Repeater.log。已過大的舊檔保留最後 5 MiB，超額數字備份會清理。更換 Start.exe 後重新啟動服務即會套用。
+每個 Log 上限 5 MiB，每類保留 5 份（目前檔加 .1 至 .4 備份），會在服務執行中自動輪替，刪除最舊檔案。適用 service.log、VncTunnel.log，Agent 另含 Repeater.log。已過大的舊檔保留最後 5 MiB，超額數字備份會清理。更換 VNC123-Gateway.exe 後重新啟動服務即會套用。

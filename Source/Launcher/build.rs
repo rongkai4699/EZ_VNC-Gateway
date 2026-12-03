@@ -32,11 +32,42 @@ fn main() {
     println!("cargo:rerun-if-env-changed=VNC_LAUNCHER_PRODUCT");
     println!("cargo:rerun-if-changed=app.manifest");
     println!("cargo:rerun-if-changed={}", icon.display());
-    fs::write(
-        &source,
-        format!("1 ICON \"{}\"\n", icon.to_string_lossy().replace('\\', "/")),
-    )
-    .unwrap();
+    let name = match product.as_str() {
+        "agent" => "VNC123-Agent",
+        "gateway" => "VNC123-Gateway",
+        _ => unreachable!(),
+    };
+    let version = env::var("CARGO_PKG_VERSION").unwrap();
+    let numeric = format!("{},0", version.replace('.', ","));
+    let icon = icon.to_string_lossy().replace('\\', "/");
+    let resource = format!(
+        r#"LANGUAGE 0, 0
+1 ICON "{icon}"
+1 VERSIONINFO
+ FILEVERSION {numeric}
+ PRODUCTVERSION {numeric}
+ FILEOS 0x00040004
+ FILETYPE 0x00000001
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904b0"
+  BEGIN
+   VALUE "FileDescription", "{name}\0"
+   VALUE "FileVersion", "{version}\0"
+   VALUE "ProductName", "{name}\0"
+   VALUE "ProductVersion", "{version}\0"
+   VALUE "OriginalFilename", "{name}.exe\0"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0409, 1200
+ END
+END
+"#
+    );
+    fs::write(&source, resource).unwrap();
     let status = Command::new(resource_compiler())
         .arg("/nologo")
         .arg(format!("/fo{}", compiled.display()))

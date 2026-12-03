@@ -9,7 +9,7 @@
 
 A Windows x64 VNC tunnel gateway that accepts Agent connections and exposes a TCP listener for Viewers.
 
-**[Download Windows x64](https://github.com/s46991555/VNC123-Gateway/releases/latest/download/VncGateway-win-x64.zip)** · [Releases and SHA-256](https://github.com/s46991555/VNC123-Gateway/releases) · [Build status](https://github.com/s46991555/VNC123-Gateway/actions/workflows/release.yml)
+**[Download Windows x64](https://github.com/s46991555/VNC123-Gateway/releases/latest/download/VNC123-Gateway-win-x64.zip)** · [Releases and SHA-256](https://github.com/s46991555/VNC123-Gateway/releases) · [Build status](https://github.com/s46991555/VNC123-Gateway/actions/workflows/release.yml)
 
 ![VNC123-Gateway window with the English language option selected](docs/screenshots/main-window.en.jpg)
 
@@ -31,7 +31,7 @@ The Gateway supports WebSocket streaming with HTTP polling fallback. The launche
 
 1. Extract the ZIP and copy `config.example.json` to `config.json` in the application folder.
 2. Set a random `Token` and configure the Agent with the same value.
-3. Open `Start.exe`, enter the **Tunnel port** (default `8080`), choose **Start**, and approve the Windows UAC prompt. The launcher saves the port. Stop the service before changing it.
+3. Open `VNC123-Gateway.exe`, enter the **Tunnel port** (default `8080`), choose **Start**, and approve the Windows UAC prompt. The launcher saves the port. Stop the service before changing it.
 4. Point the Agent's `AHost` at the Gateway and set `TunnelPort` in the Agent's `config.json` to the same port. The example Viewer listener uses `127.0.0.1`. To reach it from another host, configure `ViewerListenAddress` for that deployment.
 
 | Setting | Example | Purpose |

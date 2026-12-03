@@ -42,7 +42,9 @@ const DELETE: usize = 1003;
 const LOGS: usize = 1004;
 const PORT: usize = 1005;
 const HOST: usize = 1006;
+const ABOUT: usize = 1007;
 const DONE: u32 = WM_APP + 1;
+const CLIENT_WIDTH: i32 = 444;
 
 struct Presentation {
     running: bool,
@@ -96,6 +98,7 @@ struct Ui {
     host: HWND,
     host_label: HWND,
     language_selector: HWND,
+    about: HWND,
     buttons: [HWND; 3],
     busy: bool,
     running: bool,
@@ -166,7 +169,7 @@ unsafe fn network_edit(
         WS_TABSTOP | ES_AUTOHSCROLL as u32,
         154,
         y,
-        185,
+        CLIENT_WIDTH - 174,
         28,
         id,
         font,
@@ -425,6 +428,18 @@ unsafe extern "system" fn window_proc(
             );
             theme::combo(ui.language_selector);
             language::initialize_selector(ui.language_selector);
+            ui.about = control(
+                hwnd,
+                "BUTTON",
+                t("關於", "About"),
+                WS_TABSTOP | BS_OWNERDRAW as u32,
+                348,
+                16,
+                76,
+                30,
+                ABOUT,
+                ui.font,
+            );
             let agent = ui.spec.role == "B";
             let offset = if agent { 72 } else { 36 };
             if agent {
@@ -452,7 +467,7 @@ unsafe extern "system" fn window_proc(
                 0x00000001, // SS_CENTER
                 20,
                 78 + offset,
-                320,
+                CLIENT_WIDTH - 40,
                 44,
                 0,
                 ui.status_font,
@@ -465,7 +480,7 @@ unsafe extern "system" fn window_proc(
                     WS_TABSTOP | BS_OWNERDRAW as u32,
                     20,
                     164 + offset,
-                    90,
+                    116,
                     36,
                     TOGGLE,
                     ui.font,
@@ -475,9 +490,9 @@ unsafe extern "system" fn window_proc(
                     "BUTTON",
                     t("刪除服務", "Delete service"),
                     WS_TABSTOP | BS_OWNERDRAW as u32,
-                    120,
+                    148,
                     164 + offset,
-                    120,
+                    148,
                     36,
                     DELETE,
                     ui.font,
@@ -487,9 +502,9 @@ unsafe extern "system" fn window_proc(
                     "BUTTON",
                     t("Log", "Logs"),
                     WS_TABSTOP | BS_OWNERDRAW as u32,
-                    250,
+                    308,
                     164 + offset,
-                    90,
+                    116,
                     36,
                     LOGS,
                     ui.font,
@@ -541,6 +556,8 @@ unsafe extern "system" fn window_proc(
                         }
                         text(ui.buttons[1], t("刪除服務", "Delete service"));
                         text(ui.buttons[2], t("Log", "Logs"));
+                        text(ui.about, t("關於", "About"));
+                        InvalidateRect(ui.about, null(), 1);
                         refresh(ui);
                     }
                     Ok(false) => {}
@@ -549,6 +566,24 @@ unsafe extern "system" fn window_proc(
                         t("無法儲存語言設定。", "Could not save the display language.")
                     )),
                 }
+                return 0;
+            }
+            if id == ABOUT && (wparam >> 16) as u32 == BN_CLICKED {
+                let product = &ui.spec.title;
+                let title = format!("{} {product}", t("關於", "About"));
+                let details = format!(
+                    "{product}\n{} {}\n{} s46991555\n{} GPL-3.0-only\n\nhttps://github.com/s46991555/{product}",
+                    t("版本：", "Version:"),
+                    env!("CARGO_PKG_VERSION"),
+                    t("原始專案作者：", "Original author:"),
+                    t("授權：", "License:"),
+                );
+                MessageBoxW(
+                    hwnd,
+                    wide(&details).as_ptr(),
+                    wide(&title).as_ptr(),
+                    MB_OK | MB_ICONINFORMATION,
+                );
                 return 0;
             }
             if id == LOGS {
@@ -701,6 +736,7 @@ pub fn run(spec: AppSpec) -> Result<(), String> {
             host: null_mut(),
             host_label: null_mut(),
             language_selector: null_mut(),
+            about: null_mut(),
             buttons: [null_mut(); 3],
             busy: false,
             running: false,
@@ -710,7 +746,7 @@ pub fn run(spec: AppSpec) -> Result<(), String> {
         let mut rect = RECT {
             left: 0,
             top: 0,
-            right: 360,
+            right: CLIENT_WIDTH,
             bottom: client_height,
         };
         AdjustWindowRectEx(&mut rect, style, 0, 0);

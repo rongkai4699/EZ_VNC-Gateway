@@ -72,3 +72,9 @@ The service launcher is in [Source/Launcher](Source/Launcher); the tunnel is in 
 ## Related projects
 
 [VNC123-Agent](https://github.com/s46991555/VNC123-Agent) · [VNC123-Server](https://github.com/s46991555/VNC123-Server) · [VNC123-Viewer](https://github.com/s46991555/VNC123-Viewer)
+
+## License and attribution
+
+VNC123's own code is licensed under the **GNU General Public License, version 3 only (GPL-3.0-only)**. Commercial use, modification, and redistribution are allowed. Preserve the copyright and license notices when redistributing and provide Corresponding Source as required by GPLv3. The original project author is **s46991555**. Third-party components retain their applicable licenses. [License](LICENSE) · [Attribution and third-party notices](NOTICE)
+
+The Windows ZIP includes `LICENSE`, `NOTICE`, and `SOURCE-CODE.txt`. GitHub Releases provide source downloads for the matching version and source archives for the bundled native components. UltraVNC and its derivative components retain their upstream GPLv3 terms. Other dependency notices are included in the ZIP under `Licenses/`.

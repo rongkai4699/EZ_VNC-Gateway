@@ -1,6 +1,7 @@
 [package]
 name = "vnc-launcher"
-version = "1.3.2"
+version = "1.3.3"
+license = "GPL-3.0-only"
 edition = "2021"
 build = "build.rs"
 

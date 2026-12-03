@@ -1,4 +1,8 @@
-use crate::{app::*, manager};
+use crate::{
+    app::*,
+    language::{self, t},
+    manager,
+};
 use std::{
     os::windows::process::CommandExt,
     ptr::{null, null_mut},
@@ -45,31 +49,31 @@ fn presentation(state: u32) -> Presentation {
         SERVICE_RUNNING => Presentation {
             running: true,
             pending: false,
-            label: "● 已啟動",
+            label: t("● 已啟動", "● Running"),
             action: Some("stop"),
         },
         SERVICE_START_PENDING => Presentation {
             running: false,
             pending: true,
-            label: "啟動中…",
+            label: t("啟動中…", "Starting…"),
             action: None,
         },
         SERVICE_STOP_PENDING => Presentation {
             running: true,
             pending: true,
-            label: "停止中…",
+            label: t("停止中…", "Stopping…"),
             action: None,
         },
         SERVICE_STOPPED | 0 => Presentation {
             running: false,
             pending: false,
-            label: "● 已停止",
+            label: t("● 已停止", "● Stopped"),
             action: Some("start"),
         },
         _ => Presentation {
             running: false,
             pending: true,
-            label: "狀態變更中…",
+            label: t("狀態變更中…", "Changing status…"),
             action: None,
         },
     }
@@ -81,6 +85,8 @@ struct Ui {
     status_font: HFONT,
     status: HWND,
     host: HWND,
+    host_label: HWND,
+    language_selector: HWND,
     buttons: [HWND; 3],
     busy: bool,
     running: bool,
@@ -133,7 +139,14 @@ unsafe fn refresh(ui: &mut Ui) {
             let view = presentation(snapshot.state);
             ui.running = view.running;
             text(ui.status, view.label);
-            text(ui.buttons[0], if view.running { "停止" } else { "啟動" });
+            text(
+                ui.buttons[0],
+                if view.running {
+                    t("停止", "Stop")
+                } else {
+                    t("啟動", "Start")
+                },
+            );
             EnableWindow(ui.buttons[0], if !ui.busy && !view.pending { 1 } else { 0 });
             EnableWindow(
                 ui.buttons[1],
@@ -157,8 +170,8 @@ unsafe fn refresh(ui: &mut Ui) {
         }
         Err(error) => {
             ui.running = false;
-            text(ui.status, "狀態未知");
-            text(ui.buttons[0], "啟動");
+            text(ui.status, t("狀態未知", "Status unavailable"));
+            text(ui.buttons[0], t("啟動", "Start"));
             EnableWindow(ui.buttons[0], 0);
             EnableWindow(ui.buttons[1], 0);
             if !ui.host.is_null() {
@@ -221,15 +234,26 @@ fn execute(spec: &AppSpec, action: &str, host: Option<&str>) -> ActionResult {
             info.nShow = SW_HIDE;
             if ShellExecuteExW(&mut info) == 0 {
                 Err(if GetLastError() == 1223 {
-                    "已取消系統管理員授權，沒有執行此操作".into()
+                    t(
+                        "已取消系統管理員授權，沒有執行此操作",
+                        "Administrator authorization was cancelled.",
+                    )
+                    .into()
                 } else {
-                    win_error("取得服務管理權限失敗")
+                    win_error(t(
+                        "取得服務管理權限失敗",
+                        "Could not request service management privileges",
+                    ))
                 })
             } else {
                 let wait = WaitForSingleObject(info.hProcess, 120000);
                 CloseHandle(info.hProcess);
                 if wait == WAIT_TIMEOUT {
-                    Err("服務管理操作仍在執行，請稍候並查看狀態".into())
+                    Err(t(
+                        "服務管理操作仍在執行，請稍候並查看狀態",
+                        "The service operation is still running. Check its status shortly.",
+                    )
+                    .into())
                 } else {
                     Ok(())
                 }
@@ -249,7 +273,11 @@ fn execute(spec: &AppSpec, action: &str, host: Option<&str>) -> ActionResult {
         }
         None => ActionResult {
             ok: false,
-            message: "未收到管理操作結果，請檢查資料夾權限及服務日誌".into(),
+            message: t(
+                "未收到管理操作結果，請檢查資料夾權限及服務日誌",
+                "No result from the service helper. Check folder permissions and logs.",
+            )
+            .into(),
         },
     }
 }
@@ -326,14 +354,38 @@ unsafe extern "system" fn window_proc(
                 0,
                 20,
                 16,
-                320,
+                198,
                 32,
                 0,
                 ui.heading_font,
             );
+            ui.language_selector = control(
+                hwnd,
+                "COMBOBOX",
+                "",
+                WS_TABSTOP | CBS_DROPDOWNLIST as u32,
+                214,
+                16,
+                126,
+                128,
+                language::SELECTOR_ID,
+                ui.font,
+            );
+            language::initialize_selector(ui.language_selector);
             let offset = if ui.spec.role == "B" { 36 } else { 0 };
             if ui.spec.role == "B" {
-                control(hwnd, "STATIC", "Host", 0, 20, 64, 48, 26, 0, ui.font);
+                ui.host_label = control(
+                    hwnd,
+                    "STATIC",
+                    t("主機", "Host"),
+                    0,
+                    20,
+                    64,
+                    48,
+                    26,
+                    0,
+                    ui.font,
+                );
                 let host = ui.spec.config["AHost"].as_str().unwrap_or("").to_owned();
                 ui.host = control(
                     hwnd,
@@ -352,7 +404,7 @@ unsafe extern "system" fn window_proc(
             ui.status = control(
                 hwnd,
                 "STATIC",
-                "● 已停止",
+                t("● 已停止", "● Stopped"),
                 0x00000001, // SS_CENTER
                 20,
                 78 + offset,
@@ -365,11 +417,11 @@ unsafe extern "system" fn window_proc(
                 control(
                     hwnd,
                     "BUTTON",
-                    "啟動",
+                    t("啟動", "Start"),
                     WS_TABSTOP | BS_DEFPUSHBUTTON as u32,
                     20,
                     164 + offset,
-                    100,
+                    90,
                     36,
                     TOGGLE,
                     ui.font,
@@ -377,11 +429,11 @@ unsafe extern "system" fn window_proc(
                 control(
                     hwnd,
                     "BUTTON",
-                    "刪除服務",
+                    t("刪除服務", "Delete service"),
                     WS_TABSTOP,
-                    130,
+                    120,
                     164 + offset,
-                    100,
+                    120,
                     36,
                     DELETE,
                     ui.font,
@@ -389,11 +441,11 @@ unsafe extern "system" fn window_proc(
                 control(
                     hwnd,
                     "BUTTON",
-                    "Log",
+                    t("Log", "Logs"),
                     WS_TABSTOP,
-                    240,
+                    250,
                     164 + offset,
-                    100,
+                    90,
                     36,
                     LOGS,
                     ui.font,
@@ -426,6 +478,24 @@ unsafe extern "system" fn window_proc(
         }
         WM_COMMAND => {
             let id = wparam & 0xffff;
+            if id == language::SELECTOR_ID && (wparam >> 16) as u32 == CBN_SELCHANGE {
+                match language::change_selection(&ui.spec.dir, ui.language_selector) {
+                    Ok(true) => {
+                        if !ui.host_label.is_null() {
+                            text(ui.host_label, t("主機", "Host"));
+                        }
+                        text(ui.buttons[1], t("刪除服務", "Delete service"));
+                        text(ui.buttons[2], t("Log", "Logs"));
+                        refresh(ui);
+                    }
+                    Ok(false) => {}
+                    Err(error) => error_box(&format!(
+                        "{} {error}",
+                        t("無法儲存語言設定。", "Could not save the display language.")
+                    )),
+                }
+                return 0;
+            }
             if id == LOGS {
                 let path = ui.spec.dir.join("Logs");
                 if let Err(error) = std::fs::create_dir_all(&path) {
@@ -465,7 +535,7 @@ unsafe extern "system" fn window_proc(
             let host = if action == "start" && !ui.host.is_null() {
                 let length = GetWindowTextLengthW(ui.host);
                 if length < 0 || length > 253 {
-                    error_box("Host is too long");
+                    error_box(t("主機名稱過長", "Host is too long"));
                     return 0;
                 }
                 let mut value = vec![0u16; length as usize + 1];
@@ -494,14 +564,16 @@ unsafe extern "system" fn window_proc(
             text(
                 ui.status,
                 match action {
-                    "start" => "啟動中…",
-                    "stop" => "停止中…",
-                    _ => "停止中…",
+                    "start" => t("啟動中…", "Starting…"),
+                    "stop" => t("停止中…", "Stopping…"),
+                    _ => t("停止中…", "Stopping…"),
                 },
             );
             let spec = ui.spec.clone();
             let window = hwnd as isize;
+            let language = language::current();
             std::thread::spawn(move || {
+                language::set_current(language);
                 let result = Box::new(execute(&spec, action, host.as_deref()));
                 let p = Box::into_raw(result);
                 unsafe {
@@ -562,7 +634,10 @@ pub fn run(spec: AppSpec) -> Result<(), String> {
             ..std::mem::zeroed()
         };
         if RegisterClassW(&wc) == 0 {
-            return Err(win_error("註冊視窗類別失敗"));
+            return Err(win_error(t(
+                "註冊視窗類別失敗",
+                "Could not register the window class",
+            )));
         }
         let title = wide(&spec.title);
         let client_height = if spec.role == "B" { 262 } else { 226 };
@@ -573,6 +648,8 @@ pub fn run(spec: AppSpec) -> Result<(), String> {
             status_font: null_mut(),
             status: null_mut(),
             host: null_mut(),
+            host_label: null_mut(),
+            language_selector: null_mut(),
             buttons: [null_mut(); 3],
             busy: false,
             running: false,

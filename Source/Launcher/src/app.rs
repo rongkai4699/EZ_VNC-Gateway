@@ -1,3 +1,4 @@
+use crate::language::t;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -98,7 +99,11 @@ impl AppSpec {
     }
     pub fn validate_files(&self) -> Result<(), String> {
         if !self.dir.join("VncTunnel.exe").is_file() {
-            return Err("缺少 VncTunnel.exe，請保留完整資料夾".into());
+            return Err(t(
+                "缺少 VncTunnel.exe，請保留完整資料夾",
+                "VncTunnel.exe is missing. Keep the extracted folder together.",
+            )
+            .into());
         }
         if self.role == "B" {
             for file in ["Repeater/repeater.exe", "Repeater/settings2.txt"] {
@@ -107,10 +112,18 @@ impl AppSpec {
                 }
             }
             if self.config["CHost"].as_str() != Some("127.0.0.1") {
-                return Err("VncAgent 的 CHost 必須是 127.0.0.1，服務才能管理本機 Repeater".into());
+                return Err(t(
+                    "VncAgent 的 CHost 必須是 127.0.0.1，服務才能管理本機 Repeater",
+                    "CHost must be 127.0.0.1 to manage the local Repeater.",
+                )
+                .into());
             }
             if self.repeater_ports()?.0 != self.port("CPort", 5901)? {
-                return Err("config.json CPort 與 Repeater 接收埠不一致".into());
+                return Err(t(
+                    "config.json CPort 與 Repeater 接收埠不一致",
+                    "CPort in config.json must match the Repeater listener.",
+                )
+                .into());
             }
         }
         Ok(())
@@ -123,7 +136,7 @@ impl AppSpec {
         let a = u32::from_le_bytes(data[0..4].try_into().unwrap());
         let http = u32::from_le_bytes(data[3168..3172].try_into().unwrap());
         if a == 0 || a > 65535 || http == 0 || http > 65535 {
-            return Err("Repeater 埠設定錯誤".into());
+            return Err(t("Repeater 埠設定錯誤", "Invalid Repeater port configuration").into());
         }
         Ok((a as u16, http as u16))
     }

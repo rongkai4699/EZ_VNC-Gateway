@@ -1,4 +1,5 @@
 use crate::app::*;
+use crate::language::t;
 use serde::Serialize;
 use std::{
     ptr::{null, null_mut},
@@ -17,7 +18,10 @@ impl Drop for Sc {
 fn manager(access: u32) -> Result<Sc, String> {
     let h = unsafe { OpenSCManagerW(null(), null(), access) };
     if h.is_null() {
-        Err(win_error("開啟服務管理員失敗"))
+        Err(win_error(t(
+            "開啟服務管理員失敗",
+            "Could not open Service Control Manager",
+        )))
     } else {
         Ok(Sc(h))
     }
@@ -28,7 +32,7 @@ fn open(scm: &Sc, name: &str, access: u32) -> Result<Option<Sc>, String> {
         if unsafe { GetLastError() } == 1060 {
             Ok(None)
         } else {
-            Err(win_error("開啟服務失敗"))
+            Err(win_error(t("開啟服務失敗", "Could not open the service")))
         }
     } else {
         Ok(Some(Sc(h)))
@@ -47,7 +51,10 @@ fn query(service: &Sc) -> Result<SERVICE_STATUS_PROCESS, String> {
         )
     };
     if ok == 0 {
-        Err(win_error("讀取服務狀態失敗"))
+        Err(win_error(t(
+            "讀取服務狀態失敗",
+            "Could not read the service status",
+        )))
     } else {
         Ok(status)
     }
@@ -75,7 +82,10 @@ fn registered_config(service: &Sc) -> Result<RegisteredConfig, String> {
         QueryServiceConfigW(service.0, null_mut(), 0, &mut needed);
     }
     if needed == 0 {
-        return Err(win_error("讀取服務啟動路徑失敗"));
+        return Err(win_error(t(
+            "讀取服務啟動路徑失敗",
+            "Could not read the service startup path",
+        )));
     }
     let mut memory = vec![
         0usize;
@@ -84,7 +94,10 @@ fn registered_config(service: &Sc) -> Result<RegisteredConfig, String> {
     ];
     let ptr = memory.as_mut_ptr() as *mut QUERY_SERVICE_CONFIGW;
     if unsafe { QueryServiceConfigW(service.0, ptr, needed, &mut needed) } == 0 {
-        return Err(win_error("讀取服務設定失敗"));
+        return Err(win_error(t(
+            "讀取服務設定失敗",
+            "Could not read the service configuration",
+        )));
     }
     unsafe {
         let account = copy_config_string((*ptr).lpServiceStartName);
@@ -115,12 +128,12 @@ pub struct Snapshot {
 }
 pub fn state_text(state: u32) -> String {
     match state {
-        SERVICE_STOPPED => "已停止",
-        SERVICE_START_PENDING => "啟動中",
-        SERVICE_STOP_PENDING => "停止中",
-        SERVICE_RUNNING => "執行中",
-        SERVICE_PAUSED => "已暫停",
-        _ => "狀態變更中",
+        SERVICE_STOPPED => t("已停止", "Stopped"),
+        SERVICE_START_PENDING => t("啟動中", "Starting"),
+        SERVICE_STOP_PENDING => t("停止中", "Stopping"),
+        SERVICE_RUNNING => t("執行中", "Running"),
+        SERVICE_PAUSED => t("已暫停", "Paused"),
+        _ => t("狀態變更中", "Changing status"),
     }
     .into()
 }
@@ -153,7 +166,7 @@ pub fn inspect(spec: &AppSpec) -> Result<Snapshot, String> {
             auto_start: false,
             local_system: false,
             state: 0,
-            state_text: "尚未註冊".into(),
+            state_text: t("尚未註冊", "Not registered").into(),
             pid: 0,
             registered_path: String::new(),
             expected_path: expected,
@@ -194,7 +207,7 @@ fn stop(service: &Sc) -> Result<(), String> {
         if unsafe { ControlService(service.0, SERVICE_CONTROL_STOP, &mut status) } == 0
             && unsafe { GetLastError() } != 1062
         {
-            return Err(win_error("停止服務失敗"));
+            return Err(win_error(t("停止服務失敗", "Could not stop the service")));
         }
     }
     wait_state(service, SERVICE_STOPPED, 35)
@@ -229,10 +242,16 @@ pub fn perform(spec: &AppSpec, action: &str) -> Result<String, String> {
                 stop(&service)?;
             }
             if fix_path {
-                notes.push("已停止舊路徑服務並修正啟動路徑");
+                notes.push(t(
+                    "已停止舊路徑服務並修正啟動路徑",
+                    "Stopped the previous service instance and corrected its startup path",
+                ));
             }
             if !current.local_system {
-                notes.push("已將服務登入身分改為 LocalSystem");
+                notes.push(t(
+                    "已將服務登入身分改為 LocalSystem",
+                    "Changed the service account to LocalSystem",
+                ));
             }
             let local_system = wide("LocalSystem");
             let empty_password = [0u16];
@@ -257,7 +276,10 @@ pub fn perform(spec: &AppSpec, action: &str) -> Result<String, String> {
                 )
             } == 0
             {
-                return Err(win_error("修正服務設定失敗"));
+                return Err(win_error(t(
+                    "修正服務設定失敗",
+                    "Could not correct the service configuration",
+                )));
             }
             service
         } else {
@@ -279,14 +301,17 @@ pub fn perform(spec: &AppSpec, action: &str) -> Result<String, String> {
                 )
             };
             if h.is_null() {
-                return Err(win_error("註冊服務失敗"));
+                return Err(win_error(t(
+                    "註冊服務失敗",
+                    "Could not register the service",
+                )));
             }
-            notes.push("已註冊服務");
+            notes.push(t("已註冊服務", "Service registered"));
             Sc(h)
         };
         let state = query(&service)?.dwCurrentState;
         if state == SERVICE_RUNNING {
-            notes.push("服務已在執行");
+            notes.push(t("服務已在執行", "Service is already running"));
         } else {
             if state == SERVICE_STOP_PENDING {
                 wait_state(&service, SERVICE_STOPPED, 35)?;
@@ -295,10 +320,10 @@ pub fn perform(spec: &AppSpec, action: &str) -> Result<String, String> {
                 && unsafe { StartServiceW(service.0, 0, null()) } == 0
                 && unsafe { GetLastError() } != 1056
             {
-                return Err(win_error("啟動服務失敗"));
+                return Err(win_error(t("啟動服務失敗", "Could not start the service")));
             }
             wait_state(&service, SERVICE_RUNNING, 40)?;
-            notes.push("服務已啟動");
+            notes.push(t("服務已啟動", "Service started"));
         }
         let message = notes.join("；");
         spec.log(&format!("管理操作 start: {message}"));
@@ -307,7 +332,7 @@ pub fn perform(spec: &AppSpec, action: &str) -> Result<String, String> {
         stop(&service)?;
         if action == "delete" {
             if unsafe { DeleteService(service.0) } == 0 {
-                return Err(win_error("刪除服務失敗"));
+                return Err(win_error(t("刪除服務失敗", "Could not delete the service")));
             }
             drop(service);
             let deadline = Instant::now() + Duration::from_secs(10);
@@ -327,13 +352,17 @@ pub fn perform(spec: &AppSpec, action: &str) -> Result<String, String> {
                 thread::sleep(Duration::from_millis(200));
             }
             spec.log("管理操作 delete: 服務已停止並刪除");
-            Ok("服務已停止並刪除".into())
+            Ok(t("服務已停止並刪除", "Service stopped and deleted").into())
         } else {
             spec.log("管理操作 stop: 服務與受管程序已停止");
-            Ok("服務與受管程序已停止".into())
+            Ok(t(
+                "服務與受管程序已停止",
+                "Service and managed processes stopped",
+            )
+            .into())
         }
     } else {
-        Ok("服務尚未註冊".into())
+        Ok(t("服務尚未註冊", "Service is not registered").into())
     }
 }
 #[cfg(test)]

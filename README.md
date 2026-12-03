@@ -1,3 +1,10 @@
+<div align="right">
+<details>
+<summary>Language · 繁體中文</summary>
+<a href="README.md">繁體中文</a> · <a href="README.en.md">English</a>
+</details>
+</div>
+
 # VNC123-Gateway
 
 Windows x64 的 VNC 隧道入口。接收 Agent 的連線，並提供 Viewer 連入的 TCP 入口。
@@ -7,6 +14,8 @@ Windows x64 的 VNC 隧道入口。接收 Agent 的連線，並提供 Viewer 連
 ![Gateway 控制台顯示服務狀態與啟動、刪除服務、日誌按鈕](docs/screenshots/main-window.jpg)
 
 *畫面為服務停止時的控制台。*
+
+表單右上角可選擇 **繁體中文** 或 **English**。預設為繁體中文，切換後會自動儲存並在下次開啟時套用。升級時可保留 `Data/ui-language.txt` 以沿用設定。
 
 ## 流量路徑
 

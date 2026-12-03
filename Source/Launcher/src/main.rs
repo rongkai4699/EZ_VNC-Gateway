@@ -3,6 +3,7 @@
 compile_error!("Build from the Launcher directory or use scripts/build_release.py: static CRT is required for portable Start.exe.");
 mod app;
 mod host;
+mod language;
 mod logging;
 mod manager;
 mod privilege;
@@ -15,6 +16,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let outcome = (|| -> Result<(), String> {
         let mut spec = AppSpec::load(&args)?;
+        crate::language::initialize(&spec.dir);
         if args.iter().any(|s| s == "--service") {
             return service::dispatch(spec);
         }

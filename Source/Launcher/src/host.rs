@@ -1,4 +1,5 @@
 use crate::app::*;
+use crate::language::t;
 use std::{
     fs::{self, OpenOptions},
     io::Write,
@@ -9,13 +10,21 @@ use std::{
 pub fn normalize_host(value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty() || value.len() > 253 {
-        return Err("Host 請輸入 Gateway 的 IP 或主機名稱".into());
+        return Err(t(
+            "Host 請輸入 Gateway 的 IP 或主機名稱",
+            "Enter the Gateway IP address or hostname.",
+        )
+        .into());
     }
     if let Ok(ip) = value.parse::<Ipv4Addr>() {
         return Ok(ip.to_string());
     }
     if value.contains('.') && value.bytes().all(|c| c.is_ascii_digit() || c == b'.') {
-        return Err("Host 的 IPv4 位址格式不正確".into());
+        return Err(t(
+            "Host 的 IPv4 位址格式不正確",
+            "The IPv4 address is invalid.",
+        )
+        .into());
     }
     let name = value.strip_suffix('.').unwrap_or(value);
     if name.is_empty()
@@ -29,20 +38,32 @@ pub fn normalize_host(value: &str) -> Result<String, String> {
                     .all(|c| c.is_ascii_alphanumeric() || c == b'-')
         })
     {
-        return Err("Host 只需填 IP 或主機名稱，不要包含 http://、連接埠或路徑".into());
+        return Err(t(
+            "Host 只需填 IP 或主機名稱，不要包含 http://、連接埠或路徑",
+            "Enter only a Gateway IP address or hostname.",
+        )
+        .into());
     }
     Ok(value.to_ascii_lowercase())
 }
 impl AppSpec {
     pub fn save_agent_host(&mut self, value: &str) -> Result<(), String> {
         if self.role != "B" {
-            return Err("只有 VncAgent 可以設定 Host".into());
+            return Err(t(
+                "只有 VncAgent 可以設定 Host",
+                "Only VncAgent can set the host.",
+            )
+            .into());
         }
         let host = normalize_host(value)?;
         let path = self.dir.join("config.json");
         let mut config = read_json(&path)?;
         if config["Role"].as_str() != Some("B") {
-            return Err("設定檔角色已變更，請重新開啟啟動器".into());
+            return Err(t(
+                "設定檔角色已變更，請重新開啟啟動器",
+                "The configured role changed. Reopen the launcher.",
+            )
+            .into());
         }
         if config["AHost"].as_str() == Some(&host) {
             self.config = config;

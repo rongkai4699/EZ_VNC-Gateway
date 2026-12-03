@@ -1,4 +1,4 @@
-# VNC Gateway 啟動器
+# VNC123-Gateway 啟動器
 
 新安裝請先依部署說明建立 `config.json` 並填入與 Agent 相同的 Token。
 

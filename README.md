@@ -1,4 +1,4 @@
-# VncGateway
+# VNC123-Gateway
 
 Windows x64 的隧道閘道，接收 Agent 連線並提供 Viewer 入口。
 

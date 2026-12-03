@@ -1,0 +1,641 @@
+use crate::{app::*, manager};
+use std::{
+    os::windows::process::CommandExt,
+    ptr::{null, null_mut},
+    sync::atomic::{AtomicU32, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    Graphics::Gdi::*,
+    System::{
+        Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+        LibraryLoader::GetModuleHandleW,
+        Services::*,
+        Threading::*,
+    },
+    UI::{Input::KeyboardAndMouse::EnableWindow, Shell::*, WindowsAndMessaging::*},
+};
+struct ComScope(bool);
+impl Drop for ComScope {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe {
+                CoUninitialize();
+            }
+        }
+    }
+}
+const TOGGLE: usize = 1001;
+const DELETE: usize = 1003;
+const LOGS: usize = 1004;
+const HOST: usize = 1005;
+const DONE: u32 = WM_APP + 1;
+const GREEN: u32 = 0x00479415;
+const RED: u32 = 0x003b3bcf;
+
+struct Presentation {
+    running: bool,
+    pending: bool,
+    label: &'static str,
+    action: Option<&'static str>,
+}
+fn presentation(state: u32) -> Presentation {
+    match state {
+        SERVICE_RUNNING => Presentation {
+            running: true,
+            pending: false,
+            label: "● 已啟動",
+            action: Some("stop"),
+        },
+        SERVICE_START_PENDING => Presentation {
+            running: false,
+            pending: true,
+            label: "啟動中…",
+            action: None,
+        },
+        SERVICE_STOP_PENDING => Presentation {
+            running: true,
+            pending: true,
+            label: "停止中…",
+            action: None,
+        },
+        SERVICE_STOPPED | 0 => Presentation {
+            running: false,
+            pending: false,
+            label: "● 已停止",
+            action: Some("start"),
+        },
+        _ => Presentation {
+            running: false,
+            pending: true,
+            label: "狀態變更中…",
+            action: None,
+        },
+    }
+}
+struct Ui {
+    spec: AppSpec,
+    font: HFONT,
+    heading_font: HFONT,
+    status_font: HFONT,
+    status: HWND,
+    host: HWND,
+    buttons: [HWND; 3],
+    busy: bool,
+    running: bool,
+}
+pub fn error_box(message: &str) {
+    unsafe {
+        MessageBoxW(
+            null_mut(),
+            wide(message).as_ptr(),
+            wide("VNC").as_ptr(),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+unsafe fn control(
+    parent: HWND,
+    class: &str,
+    value: &str,
+    style: u32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    id: usize,
+    font: HFONT,
+) -> HWND {
+    let handle = CreateWindowExW(
+        0,
+        wide(class).as_ptr(),
+        wide(value).as_ptr(),
+        WS_CHILD | WS_VISIBLE | style,
+        x,
+        y,
+        w,
+        h,
+        parent,
+        id as HMENU,
+        GetModuleHandleW(null()),
+        null(),
+    );
+    SendMessageW(handle, WM_SETFONT, font as usize, 1);
+    handle
+}
+unsafe fn text(hwnd: HWND, value: &str) {
+    SetWindowTextW(hwnd, wide(value).as_ptr());
+}
+unsafe fn refresh(ui: &mut Ui) {
+    match manager::inspect(&ui.spec) {
+        Ok(snapshot) => {
+            let view = presentation(snapshot.state);
+            ui.running = view.running;
+            text(ui.status, view.label);
+            text(ui.buttons[0], if view.running { "停止" } else { "啟動" });
+            EnableWindow(ui.buttons[0], if !ui.busy && !view.pending { 1 } else { 0 });
+            EnableWindow(
+                ui.buttons[1],
+                if !ui.busy && !view.pending && snapshot.installed {
+                    1
+                } else {
+                    0
+                },
+            );
+            if !ui.host.is_null() {
+                EnableWindow(
+                    ui.host,
+                    if !ui.busy && !view.pending && !view.running {
+                        1
+                    } else {
+                        0
+                    },
+                );
+            }
+            InvalidateRect(ui.status, null(), 1);
+        }
+        Err(error) => {
+            ui.running = false;
+            text(ui.status, "狀態未知");
+            text(ui.buttons[0], "啟動");
+            EnableWindow(ui.buttons[0], 0);
+            EnableWindow(ui.buttons[1], 0);
+            if !ui.host.is_null() {
+                EnableWindow(ui.host, 0);
+            }
+            ui.spec.log(&format!("讀取 UI 狀態失敗：{error}"));
+            InvalidateRect(ui.status, null(), 1);
+        }
+    }
+}
+
+static OPERATION: AtomicU32 = AtomicU32::new(1);
+fn execute(spec: &AppSpec, action: &str, host: Option<&str>) -> ActionResult {
+    let micros = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_micros() as u64;
+    let id = format!(
+        "{micros:016x}{:08x}{:08x}",
+        std::process::id(),
+        OPERATION.fetch_add(1, Ordering::SeqCst)
+    );
+    let custom = if spec.custom_name {
+        format!(" --service-name {}", spec.name)
+    } else {
+        String::new()
+    };
+    let mut args = format!("--manage {action} --operation {id}{custom}");
+    if let Some(host) = host {
+        args.push_str(&format!(" --host {host}"));
+    }
+    let launch: Result<(), String> = if crate::privilege::is_elevated() {
+        let mut command = std::process::Command::new(&spec.exe);
+        command.args(["--manage", action, "--operation", &id]);
+        if let Some(host) = host {
+            command.args(["--host", host]);
+        }
+        if spec.custom_name {
+            command.args(["--service-name", &spec.name]);
+        }
+        command
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    } else {
+        unsafe {
+            let _com = ComScope(CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0);
+            let verb = wide("runas");
+            let file = wide(&spec.exe);
+            let params = wide(&args);
+            let cwd = wide(&spec.dir);
+            let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+            info.cbSize = std::mem::size_of_val(&info) as u32;
+            info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+            info.lpVerb = verb.as_ptr();
+            info.lpFile = file.as_ptr();
+            info.lpParameters = params.as_ptr();
+            info.lpDirectory = cwd.as_ptr();
+            info.nShow = SW_HIDE;
+            if ShellExecuteExW(&mut info) == 0 {
+                Err(if GetLastError() == 1223 {
+                    "已取消系統管理員授權，沒有執行此操作".into()
+                } else {
+                    win_error("取得服務管理權限失敗")
+                })
+            } else {
+                let wait = WaitForSingleObject(info.hProcess, 120000);
+                CloseHandle(info.hProcess);
+                if wait == WAIT_TIMEOUT {
+                    Err("服務管理操作仍在執行，請稍候並查看狀態".into())
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    };
+    if let Err(message) = launch {
+        return ActionResult { ok: false, message };
+    }
+    match std::fs::read(spec.operation_file(&id))
+        .ok()
+        .and_then(|s| serde_json::from_slice::<ActionResult>(&s).ok())
+    {
+        Some(result) => {
+            let _ = std::fs::remove_file(spec.operation_file(&id));
+            result
+        }
+        None => ActionResult {
+            ok: false,
+            message: "未收到管理操作結果，請檢查資料夾權限及服務日誌".into(),
+        },
+    }
+}
+unsafe extern "system" fn window_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if msg == WM_NCCREATE {
+        let create = &*(lparam as *const CREATESTRUCTW);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, create.lpCreateParams as isize);
+        return 1;
+    }
+    let data = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Ui;
+    if data.is_null() {
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    }
+    let ui = &mut *data;
+    match msg {
+        WM_CREATE => {
+            ui.font = CreateFontW(
+                -17,
+                0,
+                0,
+                0,
+                400,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET as u32,
+                0,
+                0,
+                CLEARTYPE_QUALITY as u32,
+                0,
+                wide("Segoe UI").as_ptr(),
+            );
+            ui.heading_font = CreateFontW(
+                -22,
+                0,
+                0,
+                0,
+                600,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET as u32,
+                0,
+                0,
+                CLEARTYPE_QUALITY as u32,
+                0,
+                wide("Segoe UI").as_ptr(),
+            );
+            ui.status_font = CreateFontW(
+                -30,
+                0,
+                0,
+                0,
+                600,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET as u32,
+                0,
+                0,
+                CLEARTYPE_QUALITY as u32,
+                0,
+                wide("Segoe UI").as_ptr(),
+            );
+            control(
+                hwnd,
+                "STATIC",
+                &ui.spec.title,
+                0,
+                20,
+                16,
+                320,
+                32,
+                0,
+                ui.heading_font,
+            );
+            let offset = if ui.spec.role == "B" { 36 } else { 0 };
+            if ui.spec.role == "B" {
+                control(hwnd, "STATIC", "Host", 0, 20, 64, 48, 26, 0, ui.font);
+                let host = ui.spec.config["AHost"].as_str().unwrap_or("").to_owned();
+                ui.host = control(
+                    hwnd,
+                    "EDIT",
+                    &host,
+                    WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL as u32,
+                    72,
+                    60,
+                    268,
+                    30,
+                    HOST,
+                    ui.font,
+                );
+                SendMessageW(ui.host, 197, 253, 0); // EM_SETLIMITTEXT
+            }
+            ui.status = control(
+                hwnd,
+                "STATIC",
+                "● 已停止",
+                0x00000001, // SS_CENTER
+                20,
+                78 + offset,
+                320,
+                44,
+                0,
+                ui.status_font,
+            );
+            ui.buttons = [
+                control(
+                    hwnd,
+                    "BUTTON",
+                    "啟動",
+                    WS_TABSTOP | BS_DEFPUSHBUTTON as u32,
+                    20,
+                    164 + offset,
+                    100,
+                    36,
+                    TOGGLE,
+                    ui.font,
+                ),
+                control(
+                    hwnd,
+                    "BUTTON",
+                    "刪除服務",
+                    WS_TABSTOP,
+                    130,
+                    164 + offset,
+                    100,
+                    36,
+                    DELETE,
+                    ui.font,
+                ),
+                control(
+                    hwnd,
+                    "BUTTON",
+                    "Log",
+                    WS_TABSTOP,
+                    240,
+                    164 + offset,
+                    100,
+                    36,
+                    LOGS,
+                    ui.font,
+                ),
+            ];
+            refresh(ui);
+            SetTimer(hwnd, 1, 1000, None);
+            0
+        }
+        WM_CTLCOLORSTATIC => {
+            let hdc = wparam as HDC;
+            SetBkMode(hdc, TRANSPARENT as i32);
+            SetTextColor(
+                hdc,
+                if lparam as HWND == ui.status {
+                    if ui.running {
+                        GREEN
+                    } else {
+                        RED
+                    }
+                } else {
+                    0x00222222
+                },
+            );
+            GetStockObject(WHITE_BRUSH) as isize
+        }
+        WM_TIMER => {
+            refresh(ui);
+            0
+        }
+        WM_COMMAND => {
+            let id = wparam & 0xffff;
+            if id == LOGS {
+                let path = ui.spec.dir.join("Logs");
+                if let Err(error) = std::fs::create_dir_all(&path) {
+                    error_box(&error.to_string());
+                    return 0;
+                }
+                ShellExecuteW(
+                    hwnd,
+                    wide("open").as_ptr(),
+                    wide(path).as_ptr(),
+                    null(),
+                    null(),
+                    SW_SHOWNORMAL,
+                );
+                return 0;
+            }
+            if ui.busy {
+                return 0;
+            }
+            let action = match id {
+                TOGGLE => match manager::inspect(&ui.spec) {
+                    Ok(snapshot) => match presentation(snapshot.state).action {
+                        Some(action) => action,
+                        None => {
+                            refresh(ui);
+                            return 0;
+                        }
+                    },
+                    Err(error) => {
+                        error_box(&error);
+                        return 0;
+                    }
+                },
+                DELETE => "delete",
+                _ => return DefWindowProcW(hwnd, msg, wparam, lparam),
+            };
+            let host = if action == "start" && !ui.host.is_null() {
+                let length = GetWindowTextLengthW(ui.host);
+                if length < 0 || length > 253 {
+                    error_box("Host is too long");
+                    return 0;
+                }
+                let mut value = vec![0u16; length as usize + 1];
+                let read = GetWindowTextW(ui.host, value.as_mut_ptr(), value.len() as i32);
+                match crate::host::normalize_host(&String::from_utf16_lossy(
+                    &value[..read as usize],
+                )) {
+                    Ok(host) => {
+                        text(ui.host, &host);
+                        Some(host)
+                    }
+                    Err(error) => {
+                        error_box(&error);
+                        return 0;
+                    }
+                }
+            } else {
+                None
+            };
+            ui.busy = true;
+            if !ui.host.is_null() {
+                EnableWindow(ui.host, 0);
+            }
+            EnableWindow(ui.buttons[0], 0);
+            EnableWindow(ui.buttons[1], 0);
+            text(
+                ui.status,
+                match action {
+                    "start" => "啟動中…",
+                    "stop" => "停止中…",
+                    _ => "停止中…",
+                },
+            );
+            let spec = ui.spec.clone();
+            let window = hwnd as isize;
+            std::thread::spawn(move || {
+                let result = Box::new(execute(&spec, action, host.as_deref()));
+                let p = Box::into_raw(result);
+                unsafe {
+                    if PostMessageW(window as HWND, DONE, 0, p as isize) == 0 {
+                        drop(Box::from_raw(p));
+                    }
+                }
+            });
+            0
+        }
+        DONE => {
+            let result = Box::from_raw(lparam as *mut ActionResult);
+            ui.busy = false;
+            if result.ok && !ui.host.is_null() {
+                if let Ok(config) = read_json(&ui.spec.dir.join("config.json")) {
+                    ui.spec.config = config;
+                    text(ui.host, ui.spec.config["AHost"].as_str().unwrap_or(""));
+                }
+            }
+            ui.spec.log(&format!("UI 操作結果：{}", result.message));
+            refresh(ui);
+            if !result.ok {
+                error_box(&result.message);
+            }
+            0
+        }
+        WM_CLOSE => {
+            DestroyWindow(hwnd);
+            0
+        }
+        WM_DESTROY => {
+            KillTimer(hwnd, 1);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            let owned = Box::from_raw(data);
+            DeleteObject(owned.font);
+            DeleteObject(owned.heading_font);
+            DeleteObject(owned.status_font);
+            drop(owned);
+            PostQuitMessage(0);
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+pub fn run(spec: AppSpec) -> Result<(), String> {
+    unsafe {
+        SetProcessDPIAware();
+        let class = wide("VncRustServiceLauncher");
+        let instance = GetModuleHandleW(null());
+        let wc = WNDCLASSW {
+            style: CS_HREDRAW | CS_VREDRAW,
+            lpfnWndProc: Some(window_proc),
+            hInstance: instance,
+            hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+            hIcon: LoadIconW(null_mut(), IDI_APPLICATION),
+            hbrBackground: GetStockObject(WHITE_BRUSH) as HBRUSH,
+            lpszClassName: class.as_ptr(),
+            ..std::mem::zeroed()
+        };
+        if RegisterClassW(&wc) == 0 {
+            return Err(win_error("註冊視窗類別失敗"));
+        }
+        let title = wide(&spec.title);
+        let client_height = if spec.role == "B" { 262 } else { 226 };
+        let state = Box::new(Ui {
+            spec,
+            font: null_mut(),
+            heading_font: null_mut(),
+            status_font: null_mut(),
+            status: null_mut(),
+            host: null_mut(),
+            buttons: [null_mut(); 3],
+            busy: false,
+            running: false,
+        });
+        let ptr = Box::into_raw(state);
+        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: 360,
+            bottom: client_height,
+        };
+        AdjustWindowRectEx(&mut rect, style, 0, 0);
+        let window = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            title.as_ptr(),
+            style,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            null_mut(),
+            null_mut(),
+            instance,
+            ptr as *const _,
+        );
+        if window.is_null() {
+            drop(Box::from_raw(ptr));
+            return Err(win_error("建立控制台失敗"));
+        }
+        ShowWindow(window, SW_SHOWNORMAL);
+        UpdateWindow(window);
+        let mut message: MSG = std::mem::zeroed();
+        loop {
+            let result = GetMessageW(&mut message, null_mut(), 0, 0);
+            if result <= 0 {
+                break;
+            }
+            if IsDialogMessageW(window, &message) == 0 {
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        }
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn toggle_tracks_real_service_state() {
+        assert_eq!(presentation(0).action, Some("start"));
+        assert_eq!(presentation(SERVICE_STOPPED).action, Some("start"));
+        assert_eq!(presentation(SERVICE_RUNNING).action, Some("stop"));
+        assert!(!presentation(SERVICE_STOPPED).running);
+        assert!(presentation(SERVICE_RUNNING).running);
+    }
+    #[test]
+    fn transitions_cannot_start_a_second_operation() {
+        for state in [SERVICE_START_PENDING, SERVICE_STOP_PENDING] {
+            assert!(presentation(state).pending);
+            assert!(presentation(state).action.is_none());
+        }
+    }
+}

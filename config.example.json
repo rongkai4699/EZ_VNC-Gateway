@@ -1,0 +1,14 @@
+{
+  "Role": "A",
+  "AHost": "127.0.0.1",
+  "TunnelPort": 8080,
+  "LocalPort": 5901,
+  "CHost": "127.0.0.1",
+  "CPort": 5900,
+  "Token": "",
+  "UseTls": false,
+  "UseFraming": true,
+  "UseHttp": true,
+  "EnableStreaming": true,
+  "ViewerListenAddress": "127.0.0.1"
+}

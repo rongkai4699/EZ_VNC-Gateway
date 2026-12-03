@@ -21,11 +21,13 @@ Windows x64 的 VNC 隧道閘道，接收 Agent 的 HTTP／WebSocket 連線，�
 
 ~~~mermaid
 flowchart LR
-    Viewer["Viewer"] -->|"TCP 5901"| Gateway["Gateway"]
-    Agent["Agent"] -->|"HTTP / WebSocket 8080"| Gateway
-    Agent -->|"Mode I"| Repeater["本機 Repeater"]
-    Repeater --> Server["VNC Server"]
+    Viewer["VNC123-Viewer"] -->|"TCP 5901"| Gateway["VNC123-Gateway"]
+    Gateway <-->|"HTTP／WebSocket TCP 8080"| Firewall["防火牆"]
+    Firewall <--> Agent["VNC123-Agent"]
+    Agent -->|"UltraVNC Mode I Repeater"| Server["VNC Server"]
 ~~~
+
+Viewer 連到 Gateway 的 TCP `5901`。Agent 從內網經防火牆主動連到 Gateway 的 TCP `8080`，隧道建立後會雙向傳輸資料。這兩個埠號皆為預設值。Agent 透過本機 UltraVNC Mode I Repeater 連到 Server，桌面預設走 TCP `5900`，VNC123 系統音訊預設走 TCP `5910`。
 
 - HTTP 模式支援 WebSocket 串流，並相容 HTTP 輪詢。
 - 控制台可管理 Windows 服務和查看日誌。

@@ -19,11 +19,13 @@ Choose **繁體中文** or **English** from the top-right menu. Traditional Chin
 
 ~~~mermaid
 flowchart LR
-    Viewer["Viewer"] -->|"TCP 5901"| Gateway["Gateway"]
-    Agent["Agent"] -->|"HTTP / WebSocket 8080"| Gateway
-    Agent -->|"Mode I"| Repeater["Local Repeater"]
-    Repeater --> Server["VNC Server"]
+    Viewer["VNC123-Viewer"] -->|"TCP 5901"| Gateway["VNC123-Gateway"]
+    Gateway <-->|"HTTP / WebSocket TCP 8080"| Firewall["Firewall"]
+    Firewall <--> Agent["VNC123-Agent"]
+    Agent -->|"UltraVNC Mode I Repeater"| Server["VNC Server"]
 ~~~
+
+Viewer connects to Gateway on TCP `5901`. Agent initiates an outbound connection through the firewall to Gateway on TCP `8080`. After the tunnel is established, traffic flows in both directions. Both Gateway ports are defaults. Agent reaches Server through the local UltraVNC Mode I Repeater. The default Server ports are TCP `5900` for the desktop and TCP `5910` for VNC123 system audio.
 
 The Gateway supports WebSocket streaming with HTTP polling fallback. The launcher manages the Windows service and opens its logs.
 

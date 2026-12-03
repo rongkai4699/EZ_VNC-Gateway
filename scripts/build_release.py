@@ -140,7 +140,7 @@ def build(cargo, env, legacy_tunnel):
 
 
 def release_source(product):
-    project = f"s46991555/{product}"
+    project = f"rongkai4699/{product}"
     url = f"https://github.com/{project}"
     revision = os.environ.get("GITHUB_SHA", "")
     if os.environ.get("GITHUB_REPOSITORY") == project and len(revision) == 40:

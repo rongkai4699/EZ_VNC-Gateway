@@ -1,21 +1,53 @@
 # VNC123-Gateway
 
-Windows x64 的隧道閘道，接收 Agent 連線並提供 Viewer 入口。
+Windows x64 的 VNC 隧道入口。接收 Agent 的連線，並提供 Viewer 連入的 TCP 入口。
 
-## 編譯 Windows x64 Release
+**[下載 Windows x64](https://github.com/s46991555/VNC123-Gateway/releases/latest/download/VncGateway-win-x64.zip)** · [Releases 與 SHA-256](https://github.com/s46991555/VNC123-Gateway/releases) · [建置狀態](https://github.com/s46991555/VNC123-Gateway/actions/workflows/release.yml)
 
-需要 Rust stable MSVC、Visual Studio 2022 C++ 工具、Windows SDK、Python 3.11 以上、.NET 9 SDK。
+![Gateway 控制台顯示服務狀態與啟動、刪除服務、日誌按鈕](docs/screenshots/main-window.jpg)
+
+*畫面為服務停止時的控制台。*
+
+## 流量路徑
+
+~~~mermaid
+flowchart LR
+    Viewer["Viewer"] -->|"TCP 5901"| Gateway["Gateway"]
+    Agent["Agent"] -->|"HTTP / WebSocket 8080"| Gateway
+    Agent -->|"Mode I"| Repeater["本機 Repeater"]
+    Repeater --> Server["VNC Server"]
+~~~
+
+- HTTP 模式支援 WebSocket 串流，並相容 HTTP 輪詢。
+- 控制台可管理 Windows 服務和查看日誌。
+
+## 快速部署
+
+1. 解壓縮 ZIP，將 `config.example.json` 複製成同一資料夾的 `config.json`。
+2. 設定專用隨機 `Token`，並在 Agent 使用相同值。
+3. 執行 `Start.exe`，按下「啟動」，並依 Windows UAC 提示授權。
+4. 將 Agent 的 `AHost` 指向本機。Viewer 的入口範例預設綁在 `127.0.0.1`，跨主機連線請依部署需求設定 `ViewerListenAddress`。
+
+| 設定 | 範例 | 用途 |
+| --- | --- | --- |
+| `TunnelPort` | `8080` | 接收 Agent 的 HTTP 連線 |
+| `ViewerListenAddress` | `127.0.0.1` | Viewer 入口的綁定位址 |
+| `LocalPort` | `5901` | Viewer 連線埠 |
+
+HTTP 模式適用於受信任的私有網路或 VPN。升級前先停止服務，更新時沿用本機部署設定。ZIP 隨附的 UltraVNC Viewer 位於 `Viewer` 資料夾，連線腳本和更多說明見 [USAGE.md](USAGE.md)。
+
+## 本機建置與發佈
+
+需要 Rust stable MSVC、Visual Studio 2022 C++ 工具、Windows SDK、Python 3.11 以上，以及 .NET 9 SDK。
 
 ~~~powershell
 python scripts/build_release.py
 ~~~
 
-程式會執行測試，將 VncGateway-win-x64.zip、SHA256SUMS.txt 及適用的原生來源封存寫入 Release/packages/。Windows x64 壓縮檔和校驗清單可從 [GitHub Releases](https://github.com/s46991555/VNC123-Gateway/releases/latest) 下載。推送 v* 標籤時，GitHub Actions 會測試、建置並發佈 Release。手動建置的產物可從該次 Actions 的 Artifacts 下載。
+完成後，Windows x64 ZIP、SHA-256 清單和原生核心來源封存會寫入 `Release/packages/`。推送 `v*` 版本標籤會觸發 GitHub Actions，測試和建置成功後發佈對應的 Release。手動建置的產物可從該次 Actions 的 Artifacts 下載。
 
-本專案包含 Source/Launcher 與 Source/Tunnel，兩份共用程式碼在 Agent 和 Gateway 庫內皆可獨立建置。Tunnel 沿用 .NET 9.0.23。 [.NET 9 支援狀態](https://dotnet.microsoft.com/en-us/download/dotnet/9.0)
+服務啟動器位於 [Source/Launcher](Source/Launcher)，隧道位於 [Source/Tunnel](Source/Tunnel)。Tunnel 沿用 .NET 9.0.23。 [.NET 9 支援狀態](https://dotnet.microsoft.com/en-us/download/dotnet/9.0)
 
-## 部署
+## 相關專案
 
-解壓縮後，將 config.example.json 複製成 config.json。設定與 Agent 相同的隨機 Token，再執行 Start.exe。Agent 的 HTTP 入口預設為 8080，Viewer 入口預設為 127.0.0.1:5901。跨機部署可設定 ViewerListenAddress，並在受信任的私有網路或 VPN 使用 HTTP 模式。
-
-升級前先停止既有服務或關閉 Viewer，並保留部署電腦上的 config.json、憑證與資料。
+[VNC123-Agent](https://github.com/s46991555/VNC123-Agent) · [VNC123-Viewer](https://github.com/s46991555/VNC123-Viewer) · [VNC123-Server](https://github.com/s46991555/VNC123-Server)

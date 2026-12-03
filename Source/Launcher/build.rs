@@ -31,6 +31,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=VNC_RC");
     println!("cargo:rerun-if-env-changed=VNC_LAUNCHER_PRODUCT");
     println!("cargo:rerun-if-changed=app.manifest");
+    println!("cargo:rerun-if-changed=assets/about.rc");
     println!("cargo:rerun-if-changed={}", icon.display());
     let name = match product.as_str() {
         "agent" => "EZ_VNC-Agent",
@@ -49,7 +50,7 @@ fn main() {
     let version = env::var("CARGO_PKG_VERSION").unwrap();
     let numeric = format!("{},0", version.replace('.', ","));
     let icon = icon.to_string_lossy().replace('\\', "/");
-    let resource = format!(
+    let mut resource = format!(
         r#"LANGUAGE 0, 0
 1 ICON "{icon}"
 1 VERSIONINFO
@@ -76,6 +77,7 @@ BEGIN
 END
 "#
     );
+    resource.push_str(include_str!("assets/about.rc"));
     fs::write(&source, resource).unwrap();
     let status = Command::new(resource_compiler())
         .arg("/nologo")

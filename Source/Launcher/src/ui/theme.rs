@@ -6,10 +6,10 @@ use windows_sys::Win32::{
     UI::{Controls::*, WindowsAndMessaging::*},
 };
 
-const BACKGROUND: COLORREF = 0x001b1612;
-const INPUT: COLORREF = 0x002c241e;
+pub(super) const BACKGROUND: COLORREF = 0x001b1612;
+pub(super) const INPUT: COLORREF = 0x002c241e;
 const BORDER: COLORREF = 0x00524438;
-const TEXT: COLORREF = 0x00f5eee8;
+pub(super) const TEXT: COLORREF = 0x00f5eee8;
 const MUTED: COLORREF = 0x00a09385;
 const FOCUS: COLORREF = 0x00f3aa65;
 const PRIMARY: COLORREF = 0x00bd641f;

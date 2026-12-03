@@ -1,3 +1,4 @@
+mod about;
 mod theme;
 
 use crate::{
@@ -569,21 +570,25 @@ unsafe extern "system" fn window_proc(
                 return 0;
             }
             if id == ABOUT && (wparam >> 16) as u32 == BN_CLICKED {
-                let product = &ui.spec.title;
-                let title = format!("{} {product}", t("關於", "About"));
-                let details = format!(
-                    "{product}\n{} {}\n{} rongkai (rongkai4699)\n{} GPL-3.0-only\n\nhttps://github.com/rongkai4699/{product}",
-                    t("版本：", "Version:"),
-                    env!("CARGO_PKG_VERSION"),
-                    t("原始專案作者：", "Original author:"),
-                    t("授權：", "License:"),
-                );
-                MessageBoxW(
+                let product = ui.spec.title.clone();
+                if !about::show(
                     hwnd,
-                    wide(&details).as_ptr(),
-                    wide(&title).as_ptr(),
-                    MB_OK | MB_ICONINFORMATION,
-                );
+                    &product,
+                    about::Theme {
+                        background: theme::BACKGROUND,
+                        input: theme::INPUT,
+                        text: theme::TEXT,
+                        frame: theme::window,
+                        button: |item, font| {
+                            theme::draw(item, font, true);
+                        },
+                    },
+                ) {
+                    error_box(t(
+                        "無法開啟關於視窗。",
+                        "Could not open the About dialog.",
+                    ));
+                }
                 return 0;
             }
             if id == LOGS {

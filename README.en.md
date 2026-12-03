@@ -7,7 +7,7 @@
 
 # VNC123-Gateway
 
-A Windows x64 VNC tunnel gateway that accepts Agent connections and exposes a TCP listener for Viewers.
+A Windows x64 VNC tunnel gateway. It accepts Agent connections over HTTP or WebSocket and provides a TCP entry point for viewers, with routing through the Agent's UltraVNC Repeater to VNC123-Server or compatible third-party VNC servers.
 
 **[Download Windows x64](https://github.com/s46991555/VNC123-Gateway/releases/latest/download/VNC123-Gateway-win-x64.zip)** · [Releases and SHA-256](https://github.com/s46991555/VNC123-Gateway/releases) · [Build status](https://github.com/s46991555/VNC123-Gateway/actions/workflows/release.yml)
 
@@ -26,6 +26,12 @@ flowchart LR
 ~~~
 
 The Gateway supports WebSocket streaming with HTTP polling fallback. The launcher manages the Windows service and opens its logs.
+
+## Compatibility and audio
+
+The Gateway forwards VNC traffic. The viewer and target server negotiate RFB, authentication, and extensions. The package also includes the UltraVNC 1.8.3.1 Viewer for local connection testing. [VNC server compatibility](https://github.com/s46991555/VNC123-Viewer/blob/main/README.en.md#vnc-server-compatibility)
+
+When VNC123-Viewer connects to VNC123-Server with audio enabled, it opens a second connection through the same Gateway TCP entry point (default `5901`) for audio. The Agent's UltraVNC Mode I Repeater forwards each connection to the target's desktop or audio port.
 
 ## Quick start
 

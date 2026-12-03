@@ -7,7 +7,7 @@
 
 # VNC123-Gateway
 
-Windows x64 的 VNC 隧道入口。接收 Agent 的連線，並提供 Viewer 連入的 TCP 入口。
+Windows x64 的 VNC 隧道閘道，接收 Agent 的 HTTP／WebSocket 連線，提供 Viewer 的 TCP 入口。可搭配 Agent 管理的 UltraVNC Repeater，轉送到 VNC123-Server 或相容的第三方 VNC Server。
 
 **[下載 Windows x64](https://github.com/s46991555/VNC123-Gateway/releases/latest/download/VNC123-Gateway-win-x64.zip)** · [Releases 與 SHA-256](https://github.com/s46991555/VNC123-Gateway/releases) · [建置狀態](https://github.com/s46991555/VNC123-Gateway/actions/workflows/release.yml)
 
@@ -29,6 +29,12 @@ flowchart LR
 
 - HTTP 模式支援 WebSocket 串流，並相容 HTTP 輪詢。
 - 控制台可管理 Windows 服務和查看日誌。
+
+## 相容性與音訊
+
+Gateway 轉送 VNC 流量，由 Viewer 與目標 Server 協商 RFB、驗證和延伸功能。套件另外附有 UltraVNC 1.8.3.1 Viewer，可用於本機連線測試。 [VNC Server 相容性](https://github.com/s46991555/VNC123-Viewer#vnc-server-相容性)
+
+VNC123-Viewer 與 VNC123-Server 配對並啟用音訊時，Viewer 會從同一個 Gateway TCP 入口（預設 `5901`）另開一條音訊連線。Agent 端的 UltraVNC Mode I Repeater 會分別轉送到目標的 VNC 埠和音訊埠。
 
 ## 快速部署
 

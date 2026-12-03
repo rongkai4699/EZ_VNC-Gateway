@@ -149,27 +149,37 @@ impl AppSpec {
             },
         )
     }
-    pub fn save_gateway_port(&mut self, value: &str) -> Result<(), String> {
-        let port = parse_tunnel_port(value)?;
-        self.save_config_value("A", "TunnelPort", port.into())
-    }
-    pub fn save_config_value(
+    pub fn save_network_settings(
         &mut self,
-        role: &str,
-        key: &str,
-        value: serde_json::Value,
+        host: Option<&str>,
+        port: Option<&str>,
     ) -> Result<(), String> {
+        if host.is_some() && self.role != "B" {
+            return Err(t(
+                "只有 Agent 可以設定主機",
+                "Only Agent can set the Gateway host.",
+            )
+            .into());
+        }
+        let host = host.map(crate::host::normalize_host).transpose()?;
+        let port = port.map(parse_tunnel_port).transpose()?;
         let path = self.dir.join("config.json");
         let mut config = read_json(&path)?;
-        if self.role != role || config["Role"].as_str() != Some(role) {
+        if config["Role"].as_str() != Some(self.role.as_str()) {
             return Err(t(
                 "\u{8a2d}\u{5b9a}\u{6a94}\u{89d2}\u{8272}\u{4e0d}\u{7b26}\u{ff0c}\u{8acb}\u{91cd}\u{65b0}\u{958b}\u{555f}\u{555f}\u{52d5}\u{5668}\u{3002}",
                 "The configured role does not match. Reopen the launcher.",
             )
             .into());
         }
-        if config[key] != value {
-            config[key] = value;
+        let previous = config.clone();
+        if let Some(host) = host {
+            config["AHost"] = host.into();
+        }
+        if let Some(port) = port {
+            config["TunnelPort"] = port.into();
+        }
+        if config != previous {
             let data = serde_json::to_vec_pretty(&config).map_err(|error| error.to_string())?;
             let nonce = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -190,7 +200,7 @@ impl AppSpec {
                 let _ = fs::remove_file(&temporary);
                 return Err(config_save_error(error));
             }
-            self.log(&format!("Updated config.json {key}"));
+            self.log("Updated tunnel connection settings");
         }
         self.config = config;
         Ok(())
@@ -336,15 +346,18 @@ mod tests {
         assert_eq!(parse_tunnel_port(" 1 ").unwrap(), 1);
         assert_eq!(parse_tunnel_port("65535").unwrap(), 65535);
         for invalid in ["", "0", "-1", "+1", "65536", "80.80", "80 80"] {
-            assert!(spec.save_gateway_port(invalid).is_err(), "{invalid}");
+            assert!(
+                spec.save_network_settings(None, Some(invalid)).is_err(),
+                "{invalid}"
+            );
         }
         assert_eq!(read_json(&path).unwrap(), original);
-        spec.save_gateway_port("18443").unwrap();
+        spec.save_network_settings(None, Some("18443")).unwrap();
         let mut saved = original;
         saved["TunnelPort"] = serde_json::json!(18443);
         assert_eq!(read_json(&path).unwrap(), saved);
         spec.role = "B".into();
-        assert!(spec.save_gateway_port("18444").is_err());
+        assert!(spec.save_network_settings(None, Some("18444")).is_err());
         spec.config = read_json(&path).unwrap();
         assert_eq!(spec.tunnel_port().unwrap(), 18443);
         assert_eq!(spec.tunnel_port_text(), "18443");

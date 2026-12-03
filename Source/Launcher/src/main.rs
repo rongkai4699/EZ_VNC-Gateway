@@ -101,50 +101,51 @@ fn manage(spec: &mut AppSpec, action: &str, args: &[String]) -> Result<String, S
     use crate::language::t;
     use windows_sys::Win32::System::Services::SERVICE_STOPPED;
 
-    let _gateway_lock = if spec.role == "A" {
-        let path = spec.dir.join("Logs/Operations/gateway.lock");
-        Some(logging::Lock::acquire(&path).map_err(|error| {
-            format!(
-                "{} {error}",
-                t(
-                    "\u{7121}\u{6cd5}\u{53d6}\u{5f97} Gateway \u{670d}\u{52d9}\u{7ba1}\u{7406}\u{9396}\u{5b9a}\u{3002}",
-                    "Could not lock Gateway service management.",
-                )
-            )
-        })?)
+    let lock_name = if spec.role == "A" {
+        "gateway.lock"
     } else {
-        None
+        "agent.lock"
     };
+    let path = spec.dir.join("Logs/Operations").join(lock_name);
+    let _lock = logging::Lock::acquire(&path).map_err(|error| {
+        format!(
+            "{} {error}",
+            t(
+                "無法鎖定服務管理作業。",
+                "Could not lock service management."
+            )
+        )
+    })?;
 
-    if let Some(index) = args.iter().position(|value| value == "--host") {
+    let setting = |flag: &str| -> Result<Option<&str>, String> {
+        args.iter()
+            .position(|value| value == flag)
+            .map(|index| {
+                args.get(index + 1)
+                    .map(String::as_str)
+                    .ok_or_else(|| format!("Missing {flag} value"))
+            })
+            .transpose()
+    };
+    let host = setting("--host")?.map(host::normalize_host).transpose()?;
+    let port = setting("--tunnel-port")?;
+    if host.is_some() || port.is_some() {
         if action != "start" {
-            return Err("Host can only be saved while starting the Agent".into());
+            return Err("Tunnel settings can only be saved when starting the service".into());
         }
-        let host = args.get(index + 1).ok_or("Missing Host value")?;
-        let normalized = host::normalize_host(host)?;
         let current = manager::inspect(spec)?;
+        spec.config = read_json(&spec.dir.join("config.json"))?;
         if current.installed
             && current.state != SERVICE_STOPPED
-            && spec.config["AHost"].as_str() != Some(&normalized)
+            && (port.is_some() || host.as_deref() != spec.config["AHost"].as_str())
         {
-            return Err("Stop the Agent service before changing Host".into());
-        }
-        spec.save_agent_host(&normalized)?;
-    }
-    if let Some(index) = args.iter().position(|value| value == "--tunnel-port") {
-        if spec.role != "A" || action != "start" {
-            return Err("The tunnel port can only be set when starting the Gateway".into());
-        }
-        let port = args.get(index + 1).ok_or("Missing tunnel port")?;
-        let current = manager::inspect(spec)?;
-        if current.installed && current.state != SERVICE_STOPPED {
             return Err(t(
-                "\u{8acb}\u{5148}\u{505c}\u{6b62} Gateway \u{670d}\u{52d9}\u{518d}\u{8b8a}\u{66f4}\u{9023}\u{63a5}\u{57e0}\u{3002}",
-                "Stop the Gateway service before changing its tunnel port.",
+                "請先停止服務再修改主機或隧道連接埠。",
+                "Stop the service before changing the host or tunnel port.",
             )
             .into());
         }
-        spec.save_gateway_port(port)?;
+        spec.save_network_settings(host.as_deref(), port)?;
     }
     manager::perform(spec, action)
 }

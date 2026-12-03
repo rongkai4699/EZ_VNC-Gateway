@@ -1,4 +1,3 @@
-use crate::app::*;
 use crate::language::t;
 use std::net::Ipv4Addr;
 
@@ -41,21 +40,10 @@ pub fn normalize_host(value: &str) -> Result<String, String> {
     }
     Ok(value.to_ascii_lowercase())
 }
-impl AppSpec {
-    pub fn save_agent_host(&mut self, value: &str) -> Result<(), String> {
-        if self.role != "B" {
-            return Err(t(
-                "只有 VncAgent 可以設定 Host",
-                "Only VncAgent can set the host.",
-            )
-            .into());
-        }
-        self.save_config_value("B", "AHost", normalize_host(value)?.into())
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::{read_json, AppSpec};
     use std::{
         fs,
         time::{SystemTime, UNIX_EPOCH},
@@ -83,7 +71,7 @@ mod tests {
         }
     }
     #[test]
-    fn save_updates_only_ahost_and_reloads_latest_settings() {
+    fn save_updates_host_and_optional_port_together() {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -106,14 +94,22 @@ mod tests {
             custom_name: true,
             config: serde_json::json!({}),
         };
-        spec.save_agent_host("New-Gateway.example").unwrap();
+        assert!(spec
+            .save_network_settings(Some("New-Gateway.example"), Some("65536"))
+            .is_err());
+        assert_eq!(read_json(&dir.join("config.json")).unwrap(), original);
+        spec.save_network_settings(Some("New-Gateway.example"), Some("18443"))
+            .unwrap();
         let actual = read_json(&dir.join("config.json")).unwrap();
         let mut expected = original;
         expected["AHost"] = serde_json::json!("new-gateway.example");
+        expected["TunnelPort"] = serde_json::json!(18443);
         assert_eq!(actual, expected);
         assert_eq!(spec.config, expected);
         spec.role = "A".into();
-        assert!(spec.save_agent_host("another-host").is_err());
+        assert!(spec
+            .save_network_settings(Some("another-host"), None)
+            .is_err());
         assert_eq!(read_json(&dir.join("config.json")).unwrap(), expected);
         fs::remove_file(dir.join("config.json")).unwrap();
         fs::remove_file(dir.join("Logs/service.log")).unwrap();

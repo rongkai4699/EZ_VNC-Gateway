@@ -4,7 +4,7 @@
 
 控制台提供隧道連接埠、服務狀態、啟動／停止、刪除服務和日誌。
 
-隧道連接埠預設為 8080，可在服務停止時編輯。按下「啟動」會將埠號儲存到 `config.json` 的 `TunnelPort`，並用該埠號接收 Agent 連線。Agent 的 `TunnelPort` 需設為相同埠號。
+隧道連接埠預設為 8080，可在服務停止時編輯，範圍為 1–65535。按下「啟動」會將埠號儲存到 `config.json` 的 `TunnelPort`，並用該埠號接收 Agent 連線。請在 Agent 表單填入相同的「Gateway 連接埠」。
 
 直接執行 VNC123-Gateway.exe，會顯示 Windows 原生控制台。
 

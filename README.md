@@ -50,7 +50,7 @@ VNC123-Viewer 與 VNC123-Server 配對並啟用音訊時，Viewer 會從同一�
 1. 解壓縮 ZIP 並執行 `VNC123-Gateway.exe`，首次開啟會自動建立含隨機 `Token` 的 `config.json`。
 2. 將 Gateway 的 `Token` 填入 Agent 的 `config.json`，讓兩端使用相同的值。
 3. 執行 `VNC123-Gateway.exe`，在「隧道連接埠」輸入埠號（預設 `8080`），再按「啟動」並依 Windows UAC 提示授權。啟動器會儲存埠號，服務運行中要更改時請先停止服務。
-4. 將 Agent 的 `AHost` 指向 Gateway，並將 Agent `config.json` 的 `TunnelPort` 設為同一個埠號。Viewer 的入口範例預設綁在 `127.0.0.1`，跨主機連線請依部署需求設定 `ViewerListenAddress`。
+4. 在 Agent 表單填入 Gateway 的主機和相同的「Gateway 連接埠」，再啟動 Agent。Viewer 的入口範例預設綁在 `127.0.0.1`，跨主機連線請依部署需求設定 `ViewerListenAddress`。
 
 | 設定 | 範例 | 用途 |
 | --- | --- | --- |

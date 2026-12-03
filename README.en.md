@@ -47,7 +47,7 @@ When VNC123-Viewer connects to VNC123-Server with audio enabled, it opens a seco
 1. Extract the ZIP and open `VNC123-Gateway.exe`. The first launch creates `config.json` with a random `Token`.
 2. Copy the Gateway's `Token` to the Agent's `config.json` so both use the same value.
 3. Open `VNC123-Gateway.exe`, enter the **Tunnel port** (default `8080`), choose **Start**, and approve the Windows UAC prompt. The launcher saves the port. Stop the service before changing it.
-4. Point the Agent's `AHost` at the Gateway and set `TunnelPort` in the Agent's `config.json` to the same port. The example Viewer listener uses `127.0.0.1`. To reach it from another host, configure `ViewerListenAddress` for that deployment.
+4. In the Agent launcher, enter the Gateway host and the same **Gateway port**, then start the Agent. The example Viewer listener uses `127.0.0.1`. To reach it from another host, configure `ViewerListenAddress` for that deployment.
 
 | Setting | Example | Purpose |
 | --- | --- | --- |

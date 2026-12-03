@@ -38,13 +38,13 @@ impl Theme {
         (if input { self.input } else { self.background }) as LRESULT
     }
 
-    pub unsafe fn erase(&self, hwnd: HWND, dc: HDC, host: HWND) {
+    pub unsafe fn erase(&self, hwnd: HWND, dc: HDC, inputs: &[HWND]) {
         let mut rect = std::mem::zeroed();
         GetClientRect(hwnd, &mut rect);
         FillRect(dc, &rect, self.background);
-        if !host.is_null() {
+        for &input in inputs.iter().filter(|input| !input.is_null()) {
             let mut rect = std::mem::zeroed();
-            GetWindowRect(host, &mut rect);
+            GetWindowRect(input, &mut rect);
             MapWindowPoints(null_mut(), hwnd, &mut rect as *mut RECT as *mut POINT, 2);
             InflateRect(&mut rect, 1, 1);
             fill(dc, &rect, BORDER);

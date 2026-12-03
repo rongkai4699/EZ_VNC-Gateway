@@ -1,6 +1,56 @@
-﻿fn main() {
-    let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
-    println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}\\app.manifest", dir);
+use std::{env, fs, path::PathBuf, process::Command};
+
+fn resource_compiler() -> PathBuf {
+    if let Some(path) = env::var_os("VNC_RC") {
+        return path.into();
+    }
+    if let Some(programs) = env::var_os("ProgramFiles(x86)") {
+        if let Ok(dirs) = fs::read_dir(PathBuf::from(programs).join("Windows Kits/10/bin")) {
+            let mut versions: Vec<_> = dirs.flatten().map(|entry| entry.path()).collect();
+            versions.sort();
+            for version in versions.into_iter().rev() {
+                let path = version.join("x64/rc.exe");
+                if path.is_file() {
+                    return path;
+                }
+            }
+        }
+    }
+    "rc.exe".into()
+}
+
+fn main() {
+    let dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let product = env::var("VNC_LAUNCHER_PRODUCT").unwrap_or_else(|_| "gateway".into());
+    assert!(matches!(product.as_str(), "agent" | "gateway"));
+    let icon = dir.join(format!("assets/{product}.ico"));
+    let source = output.join("launcher.rc");
+    let compiled = output.join("launcher.res");
+
+    println!("cargo:rerun-if-env-changed=VNC_RC");
+    println!("cargo:rerun-if-env-changed=VNC_LAUNCHER_PRODUCT");
     println!("cargo:rerun-if-changed=app.manifest");
+    println!("cargo:rerun-if-changed={}", icon.display());
+    fs::write(
+        &source,
+        format!("1 ICON \"{}\"\n", icon.to_string_lossy().replace('\\', "/")),
+    )
+    .unwrap();
+    let status = Command::new(resource_compiler())
+        .arg("/nologo")
+        .arg(format!("/fo{}", compiled.display()))
+        .arg(source)
+        .status()
+        .expect("Windows SDK rc.exe is required to embed the launcher icon");
+    assert!(
+        status.success(),
+        "Could not compile the {product} icon resource"
+    );
+    println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+    println!(
+        "cargo:rustc-link-arg=/MANIFESTINPUT:{}",
+        dir.join("app.manifest").display()
+    );
+    println!("cargo:rustc-link-arg={}", compiled.display());
 }

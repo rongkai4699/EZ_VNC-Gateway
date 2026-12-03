@@ -1,3 +1,5 @@
+mod theme;
+
 use crate::{
     app::*,
     language::{self, t},
@@ -18,7 +20,12 @@ use windows_sys::Win32::{
         Services::*,
         Threading::*,
     },
-    UI::{Input::KeyboardAndMouse::EnableWindow, Shell::*, WindowsAndMessaging::*},
+    UI::{
+        Controls::{DRAWITEMSTRUCT, EM_SETLIMITTEXT, EM_SETMARGINS},
+        Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled},
+        Shell::*,
+        WindowsAndMessaging::*,
+    },
 };
 struct ComScope(bool);
 impl Drop for ComScope {
@@ -35,8 +42,6 @@ const DELETE: usize = 1003;
 const LOGS: usize = 1004;
 const HOST: usize = 1005;
 const DONE: u32 = WM_APP + 1;
-const GREEN: u32 = 0x00479415;
-const RED: u32 = 0x003b3bcf;
 
 struct Presentation {
     running: bool,
@@ -80,6 +85,7 @@ fn presentation(state: u32) -> Presentation {
 }
 struct Ui {
     spec: AppSpec,
+    theme: theme::Theme,
     font: HFONT,
     heading_font: HFONT,
     status_font: HFONT,
@@ -363,7 +369,7 @@ unsafe extern "system" fn window_proc(
                 hwnd,
                 "COMBOBOX",
                 "",
-                WS_TABSTOP | CBS_DROPDOWNLIST as u32,
+                WS_TABSTOP | (CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS) as u32,
                 214,
                 16,
                 126,
@@ -371,6 +377,7 @@ unsafe extern "system" fn window_proc(
                 language::SELECTOR_ID,
                 ui.font,
             );
+            theme::combo(ui.language_selector);
             language::initialize_selector(ui.language_selector);
             let offset = if ui.spec.role == "B" { 36 } else { 0 };
             if ui.spec.role == "B" {
@@ -391,15 +398,21 @@ unsafe extern "system" fn window_proc(
                     hwnd,
                     "EDIT",
                     &host,
-                    WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL as u32,
-                    72,
-                    60,
-                    268,
-                    30,
+                    WS_TABSTOP | ES_AUTOHSCROLL as u32,
+                    73,
+                    61,
+                    266,
+                    28,
                     HOST,
                     ui.font,
                 );
-                SendMessageW(ui.host, 197, 253, 0); // EM_SETLIMITTEXT
+                SendMessageW(ui.host, EM_SETLIMITTEXT, 253, 0);
+                SendMessageW(
+                    ui.host,
+                    EM_SETMARGINS,
+                    (EC_LEFTMARGIN | EC_RIGHTMARGIN) as usize,
+                    (6 << 16) | 6,
+                );
             }
             ui.status = control(
                 hwnd,
@@ -418,7 +431,7 @@ unsafe extern "system" fn window_proc(
                     hwnd,
                     "BUTTON",
                     t("啟動", "Start"),
-                    WS_TABSTOP | BS_DEFPUSHBUTTON as u32,
+                    WS_TABSTOP | BS_OWNERDRAW as u32,
                     20,
                     164 + offset,
                     90,
@@ -430,7 +443,7 @@ unsafe extern "system" fn window_proc(
                     hwnd,
                     "BUTTON",
                     t("刪除服務", "Delete service"),
-                    WS_TABSTOP,
+                    WS_TABSTOP | BS_OWNERDRAW as u32,
                     120,
                     164 + offset,
                     120,
@@ -442,7 +455,7 @@ unsafe extern "system" fn window_proc(
                     hwnd,
                     "BUTTON",
                     t("Log", "Logs"),
-                    WS_TABSTOP,
+                    WS_TABSTOP | BS_OWNERDRAW as u32,
                     250,
                     164 + offset,
                     90,
@@ -455,22 +468,32 @@ unsafe extern "system" fn window_proc(
             SetTimer(hwnd, 1, 1000, None);
             0
         }
-        WM_CTLCOLORSTATIC => {
-            let hdc = wparam as HDC;
-            SetBkMode(hdc, TRANSPARENT as i32);
-            SetTextColor(
-                hdc,
-                if lparam as HWND == ui.status {
-                    if ui.running {
-                        GREEN
-                    } else {
-                        RED
-                    }
-                } else {
-                    0x00222222
-                },
-            );
-            GetStockObject(WHITE_BRUSH) as isize
+        WM_ERASEBKGND => {
+            ui.theme.erase(hwnd, wparam as HDC, ui.host);
+            1
+        }
+        WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+            let control = lparam as HWND;
+            let input = msg == WM_CTLCOLORLISTBOX || control == ui.host;
+            if control == ui.status {
+                let color = if ui.running { theme::GREEN } else { theme::RED };
+                ui.theme.color(wparam as HDC, false, color)
+            } else {
+                theme::control_color(
+                    &ui.theme,
+                    wparam as HDC,
+                    input,
+                    !input || IsWindowEnabled(control) != 0,
+                )
+            }
+        }
+        WM_DRAWITEM => {
+            let item = &*(lparam as *const DRAWITEMSTRUCT);
+            if theme::draw(item, ui.font, item.CtlID as usize == TOGGLE) {
+                1
+            } else {
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
         }
         WM_TIMER => {
             refresh(ui);
@@ -623,17 +646,21 @@ pub fn run(spec: AppSpec) -> Result<(), String> {
         SetProcessDPIAware();
         let class = wide("VncRustServiceLauncher");
         let instance = GetModuleHandleW(null());
-        let wc = WNDCLASSW {
+        let icon = |width, height| {
+            LoadImageW(instance, 1usize as _, IMAGE_ICON, width, height, LR_SHARED) as HICON
+        };
+        let wc = WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             style: CS_HREDRAW | CS_VREDRAW,
             lpfnWndProc: Some(window_proc),
             hInstance: instance,
             hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-            hIcon: LoadIconW(null_mut(), IDI_APPLICATION),
-            hbrBackground: GetStockObject(WHITE_BRUSH) as HBRUSH,
+            hIcon: icon(GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON)),
+            hIconSm: icon(GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON)),
             lpszClassName: class.as_ptr(),
             ..std::mem::zeroed()
         };
-        if RegisterClassW(&wc) == 0 {
+        if RegisterClassExW(&wc) == 0 {
             return Err(win_error(t(
                 "註冊視窗類別失敗",
                 "Could not register the window class",
@@ -643,6 +670,7 @@ pub fn run(spec: AppSpec) -> Result<(), String> {
         let client_height = if spec.role == "B" { 262 } else { 226 };
         let state = Box::new(Ui {
             spec,
+            theme: theme::Theme::new(),
             font: null_mut(),
             heading_font: null_mut(),
             status_font: null_mut(),
@@ -681,6 +709,7 @@ pub fn run(spec: AppSpec) -> Result<(), String> {
             drop(Box::from_raw(ptr));
             return Err(win_error("建立控制台失敗"));
         }
+        theme::window(window);
         ShowWindow(window, SW_SHOWNORMAL);
         UpdateWindow(window);
         let mut message: MSG = std::mem::zeroed();

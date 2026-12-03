@@ -4,7 +4,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     os::windows::ffi::OsStrExt,
-    path::{Path, PathBuf},
+    path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 use windows_sys::Win32::Foundation::GetLastError;
@@ -47,10 +47,7 @@ pub fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
-pub fn read_json(path: &Path) -> Result<serde_json::Value, String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())
-}
+pub use crate::config_file::read_json;
 fn config_save_error(error: std::io::Error) -> String {
     format!(
         "{} {error}",
@@ -71,13 +68,16 @@ pub struct AppSpec {
     pub config: serde_json::Value,
 }
 impl AppSpec {
-    pub fn load(args: &[String]) -> Result<Self, String> {
+    pub fn load(
+        args: &[String],
+        initial_config: Option<crate::config_file::InitialConfig>,
+    ) -> Result<Self, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let dir = exe
             .parent()
             .ok_or("Missing executable directory")?
             .to_path_buf();
-        let config = read_json(&dir.join("config.json"))?;
+        let config = crate::config_file::load(&dir.join("config.json"), initial_config)?;
         let role = config["Role"]
             .as_str()
             .ok_or("config.json 缺少 Role")?

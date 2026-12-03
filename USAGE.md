@@ -1,6 +1,6 @@
 # VNC123-Gateway 啟動器
 
-新安裝請先依部署說明建立 `config.json` 並填入與 Agent 相同的 Token。
+首次執行 VNC123-Gateway.exe 時會自動建立含隨機 `Token` 的 `config.json`。請讓 Agent 使用相同的 Token。
 
 控制台提供隧道連接埠、服務狀態、啟動／停止、刪除服務和日誌。
 

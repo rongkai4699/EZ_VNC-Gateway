@@ -32,8 +32,8 @@ flowchart LR
 
 ## 快速部署
 
-1. 解壓縮 ZIP，將 `config.example.json` 複製成同一資料夾的 `config.json`。
-2. 設定專用隨機 `Token`，並在 Agent 使用相同值。
+1. 解壓縮 ZIP 並執行 `VNC123-Gateway.exe`，首次開啟會自動建立含隨機 `Token` 的 `config.json`。
+2. 將 Gateway 的 `Token` 填入 Agent 的 `config.json`，讓兩端使用相同的值。
 3. 執行 `VNC123-Gateway.exe`，在「隧道連接埠」輸入埠號（預設 `8080`），再按「啟動」並依 Windows UAC 提示授權。啟動器會儲存埠號，服務運行中要更改時請先停止服務。
 4. 將 Agent 的 `AHost` 指向 Gateway，並將 Agent `config.json` 的 `TunnelPort` 設為同一個埠號。Viewer 的入口範例預設綁在 `127.0.0.1`，跨主機連線請依部署需求設定 `ViewerListenAddress`。
 

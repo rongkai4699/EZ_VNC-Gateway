@@ -2,6 +2,7 @@
 #[cfg(not(target_feature = "crt-static"))]
 compile_error!("Build from the Launcher directory or use scripts/build_release.py: static CRT is required for portable Start.exe.");
 mod app;
+mod config_file;
 mod host;
 mod language;
 mod logging;
@@ -12,10 +13,46 @@ mod service;
 mod ui;
 use app::*;
 
+fn default_config() -> Result<serde_json::Value, String> {
+    use windows_sys::Win32::Security::Cryptography::{
+        BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+    };
+
+    let mut config: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("OUT_DIR"),
+        "/default-config.json"
+    )))
+    .map_err(|error| error.to_string())?;
+    let mut bytes = [0u8; 32];
+    let status = unsafe {
+        BCryptGenRandom(
+            std::ptr::null_mut(),
+            bytes.as_mut_ptr(),
+            bytes.len() as u32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+    if status < 0 {
+        return Err(format!(
+            "Could not generate the tunnel token (NTSTATUS {status:#x})"
+        ));
+    }
+    config["Token"] = bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>()
+        .into();
+    Ok(config)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let interactive = !args
+        .iter()
+        .any(|s| matches!(s.as_str(), "--service" | "--manage" | "--status"));
     let outcome = (|| -> Result<(), String> {
-        let mut spec = AppSpec::load(&args)?;
+        let initializer = interactive.then_some(default_config as config_file::InitialConfig);
+        let mut spec = AppSpec::load(&args, initializer)?;
         crate::language::initialize(&spec.dir);
         if args.iter().any(|s| s == "--service") {
             return service::dispatch(spec);
@@ -53,10 +90,7 @@ fn main() {
         }
     })();
     if let Err(error) = outcome {
-        if !args
-            .iter()
-            .any(|s| s == "--service" || s == "--manage" || s == "--status")
-        {
+        if interactive {
             ui::error_box(&error);
         }
         std::process::exit(1);

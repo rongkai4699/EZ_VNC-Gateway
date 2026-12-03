@@ -37,6 +37,15 @@ fn main() {
         "gateway" => "VNC123-Gateway",
         _ => unreachable!(),
     };
+    let workspace_template = dir.join(format!("../../../{name}/config.example.json"));
+    let template = if workspace_template.is_file() {
+        workspace_template
+    } else {
+        dir.join("../../config.example.json")
+    };
+    println!("cargo:rerun-if-changed={}", template.display());
+    fs::copy(&template, output.join("default-config.json"))
+        .unwrap_or_else(|error| panic!("Could not embed {}: {error}", template.display()));
     let version = env::var("CARGO_PKG_VERSION").unwrap();
     let numeric = format!("{},0", version.replace('.', ","));
     let icon = icon.to_string_lossy().replace('\\', "/");

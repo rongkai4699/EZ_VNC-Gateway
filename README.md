@@ -19,12 +19,19 @@ Windows x64 的 VNC 隧道閘道，接收 Agent 的 HTTP／WebSocket 連線，�
 
 ## 流量路徑
 
+適用於 IT／OT 網路分區的遠端維護。IT 維護人員可透過核准的防火牆路徑，使用 VNC 檢視或維護 OT 網段的工業電腦、HMI（人機介面）或工程工作站。此圖以 Gateway 位於 IT 端為例，亦可依現場網路規劃部署於工業 DMZ。
+
 ~~~mermaid
 flowchart LR
-    Viewer["VNC123-Viewer"] -->|"TCP 5901"| Gateway["VNC123-Gateway"]
+    subgraph IT ["IT 網段"]
+        Viewer["VNC123-Viewer"] -->|"TCP 5901"| Gateway["VNC123-Gateway"]
+    end
+    subgraph OT ["OT 網段"]
+        Agent["VNC123-Agent"]
+        Agent -->|"UltraVNC Mode I Repeater"| Server["VNC Server"]
+    end
     Gateway <-->|"HTTP／WebSocket TCP 8080"| Firewall["防火牆"]
-    Firewall <--> Agent["VNC123-Agent"]
-    Agent -->|"UltraVNC Mode I Repeater"| Server["VNC Server"]
+    Firewall <--> Agent
 ~~~
 
 Viewer 連到 Gateway 的 TCP `5901`。Agent 從內網經防火牆主動連到 Gateway 的 TCP `8080`，隧道建立後會雙向傳輸資料。這兩個埠號皆為預設值。Agent 透過本機 UltraVNC Mode I Repeater 連到 Server，桌面預設走 TCP `5900`，VNC123 系統音訊預設走 TCP `5910`。

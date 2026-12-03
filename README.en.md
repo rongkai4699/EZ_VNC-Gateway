@@ -17,12 +17,19 @@ Choose **繁體中文** or **English** from the top-right menu. Traditional Chin
 
 ## Connection path
 
+This setup is intended for authorized remote maintenance across segmented IT and OT networks. IT staff can use VNC over an approved firewall path to view or maintain industrial PCs, HMIs, and engineering workstations in the OT network. The diagram shows Gateway on the IT side. It can also be deployed in an industrial DMZ according to the site's network design.
+
 ~~~mermaid
 flowchart LR
-    Viewer["VNC123-Viewer"] -->|"TCP 5901"| Gateway["VNC123-Gateway"]
+    subgraph IT ["IT network"]
+        Viewer["VNC123-Viewer"] -->|"TCP 5901"| Gateway["VNC123-Gateway"]
+    end
+    subgraph OT ["OT network"]
+        Agent["VNC123-Agent"]
+        Agent -->|"UltraVNC Mode I Repeater"| Server["VNC Server"]
+    end
     Gateway <-->|"HTTP / WebSocket TCP 8080"| Firewall["Firewall"]
-    Firewall <--> Agent["VNC123-Agent"]
-    Agent -->|"UltraVNC Mode I Repeater"| Server["VNC Server"]
+    Firewall <--> Agent
 ~~~
 
 Viewer connects to Gateway on TCP `5901`. Agent initiates an outbound connection through the firewall to Gateway on TCP `8080`. After the tunnel is established, traffic flows in both directions. Both Gateway ports are defaults. Agent reaches Server through the local UltraVNC Mode I Repeater. The default Server ports are TCP `5900` for the desktop and TCP `5910` for VNC123 system audio.

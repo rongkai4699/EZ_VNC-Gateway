@@ -10,7 +10,7 @@ Windows x64 的隧道閘道，接收 Agent 連線並提供 Viewer 入口。
 python scripts/build_release.py
 ~~~
 
-程式會執行測試，將 VncGateway-win-x64.zip、SHA256SUMS.txt 及適用的原生來源封存寫入 Release/packages/。GitHub Actions 提供手動執行，推送 v* 標籤也會自動建置。完成後可在該次執行的 Artifacts 下載。
+程式會執行測試，將 VncGateway-win-x64.zip、SHA256SUMS.txt 及適用的原生來源封存寫入 Release/packages/。Windows x64 壓縮檔和校驗清單可從 [GitHub Releases](https://github.com/s46991555/VNC123-Gateway/releases/latest) 下載。推送 v* 標籤時，GitHub Actions 會測試、建置並發佈 Release。手動建置的產物可從該次 Actions 的 Artifacts 下載。
 
 本專案包含 Source/Launcher 與 Source/Tunnel，兩份共用程式碼在 Agent 和 Gateway 庫內皆可獨立建置。Tunnel 沿用 .NET 9.0.23。 [.NET 9 支援狀態](https://dotnet.microsoft.com/en-us/download/dotnet/9.0)
 
